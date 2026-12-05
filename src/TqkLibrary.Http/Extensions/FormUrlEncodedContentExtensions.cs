@@ -1,5 +1,6 @@
 ﻿using Newtonsoft.Json;
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
@@ -34,7 +35,10 @@ namespace TqkLibrary.Http.Extensions
                 var prop = p.GetCustomAttributes(false).OfType<JsonPropertyAttribute>().FirstOrDefault();
                 if (!string.IsNullOrWhiteSpace(prop?.PropertyName)) key = prop!.PropertyName!;
 
-                keyValuePairs[key] = value.ToString();
+                // Machine-read form: format numbers/dates with InvariantCulture, not the client culture (1,5 vs 1.5)
+                keyValuePairs[key] = value is IFormattable formattable
+                    ? formattable.ToString(null, CultureInfo.InvariantCulture)
+                    : value.ToString();
             }
 
             return new FormUrlEncodedContent(keyValuePairs);

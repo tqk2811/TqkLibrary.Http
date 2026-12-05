@@ -1,3 +1,4 @@
+using System.Globalization;
 using Newtonsoft.Json;
 using TqkLibrary.Http.Extensions;
 
@@ -26,6 +27,22 @@ namespace TestProject
         {
             string body = await new Form { UserName = "a" }.ToFormUrlEncodedContent().ReadAsStringAsync();
             Assert.AreEqual("user_name=a&Age=0", body);
+        }
+
+        [TestMethod]
+        public async Task ToFormUrlEncodedContent_NumberUsesInvariantCulture()
+        {
+            CultureInfo old = CultureInfo.CurrentCulture;
+            CultureInfo.CurrentCulture = new CultureInfo("vi-VN");
+            try
+            {
+                string body = await new { Price = 1.5 }.ToFormUrlEncodedContent().ReadAsStringAsync();
+                Assert.AreEqual("Price=1.5", body);
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = old;
+            }
         }
     }
 }
