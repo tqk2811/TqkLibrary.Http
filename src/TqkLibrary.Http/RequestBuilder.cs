@@ -418,6 +418,11 @@ sec-ch-ua-form-factors:
             Exception? deserializeError = null;
             try
             {
+                // With ResponseHeadersRead (stream result or WithCompletionOption) HttpClient.Timeout no longer
+                // covers the body: buffer it under the same deadline so a half-open connection cannot hang here.
+                if (completionOption == HttpCompletionOption.ResponseHeadersRead)
+                    await BufferBodyWithTimeoutAsync(rep, cancellationToken).ConfigureAwait(false);
+
                 string? content_res = await rep.Content
 #if NETFRAMEWORK || NETSTANDARD
                         .ReadAsStringAsync()
@@ -452,6 +457,28 @@ sec-ch-ua-form-factors:
             {
                 rep.Dispose();
             }
+        }
+
+        async Task BufferBodyWithTimeoutAsync(HttpResponseMessage rep, CancellationToken cancellationToken)
+        {
+            TimeSpan timeout = _baseApi._httpClient.Timeout;
+            using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            if (timeout != Timeout.InfiniteTimeSpan)
+                deadline.CancelAfter(timeout);
+
+            // LoadIntoBufferAsync has no token overload on older targets: race it against the deadline instead
+            Task load = rep.Content.LoadIntoBufferAsync();
+            Task expired = Task.Delay(Timeout.Infinite, deadline.Token);
+            if (await Task.WhenAny(load, expired).ConfigureAwait(false) != load)
+            {
+                // Disposing the response aborts the pending read on the connection
+                rep.Dispose();
+                _ = load.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
+                cancellationToken.ThrowIfCancellationRequested();
+                throw new TimeoutException($"Reading the response body did not finish within HttpClient.Timeout ({timeout}).");
+            }
+            deadline.Cancel();// release the Task.Delay registration
+            await load.ConfigureAwait(false);
         }
 
         /// <summary>

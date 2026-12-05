@@ -149,6 +149,38 @@ namespace TestProject
             Assert.AreEqual(string.Empty, cookieHandler.CookieContainer.GetCookieHeader(new Uri("http://start.local/")));
         }
 
+        [TestMethod]
+        public async Task ExecuteAsync_ErrorBodyHangsWithHeadersRead_ThrowsTimeoutAfterClientTimeout()
+        {
+            using StubHandler handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError)
+            {
+                Content = new StreamContent(new HangingStream()),
+            });
+            using StubApi api = new StubApi(handler);
+            api.Timeout = TimeSpan.FromMilliseconds(200);
+
+            Task<string> call = api.Build()
+                .WithUrlGet("http://localhost/x")
+                .WithCompletionOption(HttpCompletionOption.ResponseHeadersRead)
+                .ExecuteAsync<string>();
+
+            Assert.AreSame(call, await Task.WhenAny(call, Task.Delay(5000)), "error body read is not bounded by HttpClient.Timeout");
+            await Assert.ThrowsExceptionAsync<TimeoutException>(() => call);
+        }
+
+        /// <summary>Never completes a read until its token is cancelled, like a half-open connection.</summary>
+        class HangingStream : MemoryStream
+        {
+            public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return 0;
+            }
+
+            public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+                => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        }
+
         static HttpResponseMessage Ok() => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent("\"ok\"", Encoding.UTF8, "application/json"),
@@ -161,6 +193,8 @@ namespace TestProject
             }
 
             public new RequestBuilder Build() => base.Build();
+
+            public TimeSpan Timeout { set => _httpClient.Timeout = value; }
         }
 
         class StubHandler : HttpMessageHandler

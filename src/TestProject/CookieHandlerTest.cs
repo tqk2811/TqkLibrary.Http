@@ -36,7 +36,8 @@ namespace TestProject
             Assert.AreEqual(1, values.Length);
             Assert.AreEqual("b=2; a=1", values[0]);
         }
-            [TestMethod]
+
+        [TestMethod]
         public async Task Send_AllSetCookieRejected_DoesNotRaiseCookieChanged()
         {
             StubHandler stub = new StubHandler();

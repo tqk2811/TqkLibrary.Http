@@ -14,13 +14,6 @@
 - Vì sao: redirect giữ method là đường dùng thật (upload qua 307). Cần buffer content (`LoadIntoBufferAsync`) trước lần gửi đầu, hoặc dừng redirect khi content không tua được.
 - Ngày ghi: 2026-11-30
 
-### [Vừa] `ExecuteAsync<Stream>` đọc body lỗi không có timeout trên netstandard/netframework
-
-- Vấn đề: khi `TResult` là `Stream` thì dùng `ResponseHeadersRead`; nếu status không thành công, code rơi xuống `ReadAsStringAsync()` không token (nhánh `NETFRAMEWORK || NETSTANDARD`) và `HttpClient.Timeout` không còn bao phần body. Kết nối nửa sống làm lời gọi treo mãi, đúng lỗi mà comment ở dòng 346 mô tả đã sửa cho đường mặc định.
-- Vị trí: `src/TqkLibrary.Http/RequestBuilder.cs:374`, `src/TqkLibrary.Http/RequestBuilder.cs:421`
-- Vì sao: cần bọc body lỗi bằng `DeadlineStream`/timeout hoặc `LoadIntoBufferAsync` có hạn trước khi đọc.
-- Ngày ghi: 2026-11-30
-
 ### [Thấp] `SynchronizationRequestHandler` chỉ tuần tự hoá tới lúc nhận header
 
 - Vấn đề: semaphore được nhả ngay khi `SendAsync` trả về; với `ResponseHeadersRead` (vd `ExecuteAsync<Stream>`) phần body vẫn đang tải song song với request kế tiếp.
