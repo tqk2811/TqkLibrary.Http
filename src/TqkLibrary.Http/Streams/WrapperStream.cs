@@ -23,21 +23,20 @@ namespace TqkLibrary.Http.Streams
             this._disposable = disposable ?? throw new ArgumentNullException(nameof(disposable));
             this._stream = stream ?? throw new ArgumentNullException(nameof(stream));
         }
+        // No finalizer: this class holds no unmanaged resource, and the wrapped managed objects
+        // must not be touched from the finalizer thread.
+        int _disposed;
         /// <summary>
-        /// 
-        /// </summary>
-        ~WrapperStream()
-        {
-            Dispose(false);
-        }
-        /// <summary>
-        /// 
+        ///
         /// </summary>
         /// <param name="disposing"></param>
         protected override void Dispose(bool disposing)
         {
-            _disposable.Dispose();
-            _stream.Dispose();
+            if (disposing && Interlocked.Exchange(ref _disposed, 1) == 0)
+            {
+                _disposable.Dispose();
+                _stream.Dispose();
+            }
             base.Dispose(disposing);
         }
         /// <inheritdoc/>

@@ -28,13 +28,6 @@
 - Vì sao: cần bọc body lỗi bằng `DeadlineStream`/timeout hoặc `LoadIntoBufferAsync` có hạn trước khi đọc.
 - Ngày ghi: 2026-11-30
 
-### [Vừa] `WrapperStream` finalizer dispose object managed và Dispose không idempotent
-
-- Vấn đề: `~WrapperStream()` gọi `Dispose(false)`, mà `Dispose(bool)` dispose `_disposable` (`HttpResponseMessage`) và `_stream` bất kể `disposing`. Trên finalizer thread các object này có thể đã bị finalize/đang dùng ở nơi khác. Không có cờ `_disposed` nên dispose nhiều lần sẽ gọi lặp.
-- Vị trí: `src/TqkLibrary.Http/Streams/WrapperStream.cs:29`, `src/TqkLibrary.Http/Streams/WrapperStream.cs:37`
-- Vì sao: vi phạm mẫu Dispose chuẩn; bỏ finalizer (class không giữ tài nguyên unmanaged) và chỉ dispose khi `disposing`.
-- Ngày ghi: 2026-11-30
-
 ### [Thấp] `CookieHandler` thêm header `Cookie` thứ hai khi request đã có sẵn
 
 - Vấn đề: `request.Headers.Add("Cookie", cookie)` cộng thêm giá trị nếu người gọi đã đặt `Cookie` (vd qua `WithHeader`/`ParseHeadersFromChrome`), tạo hai header Cookie.
