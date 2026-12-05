@@ -275,7 +275,7 @@ sec-ch-ua-form-factors:
 
                 foreach (var header in _headers)
                 {
-                    this._baseApi._logger?.LogTrace("Header: {key}: {value}", header.Key, header.Value);
+                    this._baseApi._logger?.LogTrace("Header: {key}: {value}", header.Key, IsSecretHeader(header.Key) ? "***" : header.Value);
                     // Content-Type, Content-Length... belong to the content headers, not the request headers
                     if (!httpRequestMessage.Headers.TryAddWithoutValidation(header.Key, header.Value))
                     {
@@ -458,6 +458,12 @@ sec-ch-ua-form-factors:
                 rep.Dispose();
             }
         }
+
+        // Credentials must not reach the log, even at Trace level
+        static bool IsSecretHeader(string key)
+            => string.Equals(key, "Authorization", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(key, "Proxy-Authorization", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(key, "Cookie", StringComparison.OrdinalIgnoreCase);
 
         async Task BufferBodyWithTimeoutAsync(HttpResponseMessage rep, CancellationToken cancellationToken)
         {

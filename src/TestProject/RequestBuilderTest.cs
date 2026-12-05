@@ -181,6 +181,32 @@ namespace TestProject
                 => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
         }
 
+        [TestMethod]
+        public async Task ExecuteAsync_TraceLog_MasksAuthorizationHeader()
+        {
+            using StubHandler handler = new StubHandler(_ => Ok());
+            using StubApi api = new StubApi(handler);
+            ListLogger logger = new ListLogger();
+            api.Logger = logger;
+
+            await api.Build()
+                .WithUrlGet("http://localhost/x")
+                .WithHeader("Authorization", "Bearer secret-token")
+                .ExecuteAsync<string>();
+
+            Assert.IsTrue(logger.Messages.Any(x => x.Contains("Authorization")));
+            Assert.IsFalse(logger.Messages.Any(x => x.Contains("secret-token")));
+        }
+
+        class ListLogger : Microsoft.Extensions.Logging.ILogger
+        {
+            public List<string> Messages { get; } = new List<string>();
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+            public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+                => Messages.Add(formatter(state, exception));
+        }
+
         static HttpResponseMessage Ok() => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent("\"ok\"", Encoding.UTF8, "application/json"),
@@ -195,6 +221,8 @@ namespace TestProject
             public new RequestBuilder Build() => base.Build();
 
             public TimeSpan Timeout { set => _httpClient.Timeout = value; }
+
+            public Microsoft.Extensions.Logging.ILogger Logger { set => _logger = value; }
         }
 
         class StubHandler : HttpMessageHandler
