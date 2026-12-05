@@ -28,13 +28,6 @@
 - Vì sao: cần bọc body lỗi bằng `DeadlineStream`/timeout hoặc `LoadIntoBufferAsync` có hạn trước khi đọc.
 - Ngày ghi: 2026-11-30
 
-### [Thấp] `CookieHandler` thêm header `Cookie` thứ hai khi request đã có sẵn
-
-- Vấn đề: `request.Headers.Add("Cookie", cookie)` cộng thêm giá trị nếu người gọi đã đặt `Cookie` (vd qua `WithHeader`/`ParseHeadersFromChrome`), tạo hai header Cookie.
-- Vị trí: `src/TqkLibrary.Http/HttpClientHandles/CookieHandler.cs:51`
-- Vì sao: nhiều server chỉ đọc header đầu hoặc từ chối; nên gộp vào header sẵn có.
-- Ngày ghi: 2026-11-30
-
 ### [Thấp] `SynchronizationRequestHandler` chỉ tuần tự hoá tới lúc nhận header
 
 - Vấn đề: semaphore được nhả ngay khi `SendAsync` trả về; với `ResponseHeadersRead` (vd `ExecuteAsync<Stream>`) phần body vẫn đang tải song song với request kế tiếp.

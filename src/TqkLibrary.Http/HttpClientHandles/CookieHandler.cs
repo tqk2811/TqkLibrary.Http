@@ -48,7 +48,17 @@ namespace TqkLibrary.Http.HttpClientHandles
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
         {
             string cookie = CookieContainer.GetCookieHeader(request.RequestUri);
-            if (!string.IsNullOrEmpty(cookie)) request.Headers.Add("Cookie", cookie);
+            if (!string.IsNullOrEmpty(cookie))
+            {
+                // Merge with a Cookie header set by the caller: two Cookie headers are rejected or half-read by many servers
+                if (request.Headers.TryGetValues("Cookie", out var existing))
+                {
+                    string merged = string.Join("; ", existing);
+                    request.Headers.Remove("Cookie");
+                    cookie = string.IsNullOrWhiteSpace(merged) ? cookie : $"{merged}; {cookie}";
+                }
+                request.Headers.TryAddWithoutValidation("Cookie", cookie);
+            }
 
             var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
 
