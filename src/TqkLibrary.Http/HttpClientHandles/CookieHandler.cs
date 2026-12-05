@@ -67,6 +67,7 @@ namespace TqkLibrary.Http.HttpClientHandles
                 // Inner handler có thể đã tự theo redirect: cookie thuộc về URI cuối cùng, không phải URI gốc
                 Uri cookieUri = response.RequestMessage?.RequestUri ?? request.RequestUri!;
                 // CookieContainer tự thread-safe nên không cần khoá; khoá cũ còn làm rò response khi bị huỷ lúc chờ
+                bool changed = false;
                 foreach (var cookieHeader in newCookies)
                 {
                     try
@@ -75,6 +76,7 @@ namespace TqkLibrary.Http.HttpClientHandles
                         // SetCookieHeaderValue parse thủ công — tránh edge case không tương thích với
                         // behavior mặc định của SocketsHttpHandler khi UseCookies=true.
                         CookieContainer.SetCookies(cookieUri, cookieHeader);
+                        changed = true;
                     }
                     catch (CookieException)
                     {
@@ -82,10 +84,24 @@ namespace TqkLibrary.Http.HttpClientHandles
                     }
                 }
 
-                ThreadPool.QueueUserWorkItem(_ => CookieChanged?.Invoke(this, CookieContainer));
+                if (changed)
+                    ThreadPool.QueueUserWorkItem(_ => RaiseCookieChanged());
             }
 
             return response;
+        }
+
+        void RaiseCookieChanged()
+        {
+            try
+            {
+                CookieChanged?.Invoke(this, CookieContainer);
+            }
+            catch (Exception ex)
+            {
+                // Raised on the thread pool: an exception escaping here would terminate the process
+                System.Diagnostics.Trace.TraceError($"{nameof(CookieHandler)}.{nameof(CookieChanged)} handler threw: {ex}");
+            }
         }
     }
 }

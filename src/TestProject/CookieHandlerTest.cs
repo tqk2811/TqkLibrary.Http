@@ -36,5 +36,26 @@ namespace TestProject
             Assert.AreEqual(1, values.Length);
             Assert.AreEqual("b=2; a=1", values[0]);
         }
+            [TestMethod]
+        public async Task Send_AllSetCookieRejected_DoesNotRaiseCookieChanged()
+        {
+            StubHandler stub = new StubHandler();
+            stub.Respond = r =>
+            {
+                HttpResponseMessage response = new HttpResponseMessage(HttpStatusCode.OK);
+                response.Headers.TryAddWithoutValidation("Set-Cookie", "a=1; Domain=other.com");
+                return response;
+            };
+            using CookieHandler handler = new CookieHandler(stub);
+            int raised = 0;
+            handler.CookieChanged += (s, e) => Interlocked.Increment(ref raised);
+            using HttpClient client = new HttpClient(handler);
+
+            using HttpResponseMessage response = await client.GetAsync("http://example.com/");
+            await Task.Delay(300);
+
+            Assert.AreEqual(0, handler.CookieContainer.Count);
+            Assert.AreEqual(0, raised);
+        }
     }
 }

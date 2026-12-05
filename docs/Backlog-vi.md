@@ -14,13 +14,6 @@
 - Vì sao: redirect giữ method là đường dùng thật (upload qua 307). Cần buffer content (`LoadIntoBufferAsync`) trước lần gửi đầu, hoặc dừng redirect khi content không tua được.
 - Ngày ghi: 2026-11-30
 
-### [Vừa] `CookieHandler.CookieChanged` chạy trên ThreadPool, subscriber ném lỗi làm sập process
-
-- Vấn đề: sự kiện được bắn bằng `ThreadPool.QueueUserWorkItem` không có try/catch; exception trong handler của người dùng là unhandled exception trên thread pool, .NET kết thúc process. Sự kiện cũng bắn cả khi mọi `Set-Cookie` đều bị bỏ qua vì sai định dạng.
-- Vị trí: `src/TqkLibrary.Http/HttpClientHandles/CookieHandler.cs:75`
-- Vì sao: thư viện không nên để lỗi của subscriber giết process; bọc try/catch (log) và chỉ bắn khi có cookie được set thành công.
-- Ngày ghi: 2026-11-30
-
 ### [Vừa] `ExecuteAsync<Stream>` đọc body lỗi không có timeout trên netstandard/netframework
 
 - Vấn đề: khi `TResult` là `Stream` thì dùng `ResponseHeadersRead`; nếu status không thành công, code rơi xuống `ReadAsStringAsync()` không token (nhánh `NETFRAMEWORK || NETSTANDARD`) và `HttpClient.Timeout` không còn bao phần body. Kết nối nửa sống làm lời gọi treo mãi, đúng lỗi mà comment ở dòng 346 mô tả đã sửa cho đường mặc định.
