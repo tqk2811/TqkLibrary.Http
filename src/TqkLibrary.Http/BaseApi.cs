@@ -1,10 +1,10 @@
 ﻿using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
 using System;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Threading.Tasks;
+using TqkLibrary.Http.Serialization;
 namespace TqkLibrary.Http
 {
     /// <summary>
@@ -22,10 +22,19 @@ namespace TqkLibrary.Http
         /// </summary>
         protected internal HttpClient HttpClient { get; }
 
+        IApiSerializer _serializer = NewtonsoftJsonApiSerializer.Default;
         /// <summary>
-        /// Settings used to serialize request bodies and deserialize responses. Null uses <see cref="JsonConvert.DefaultSettings"/>.
+        /// Serializes request bodies (<see cref="RequestBuilder.WithJsonBody(object)"/>) and deserializes success and error
+        /// bodies. Default <see cref="NewtonsoftJsonApiSerializer.Default"/>; use
+        /// <c>new NewtonsoftJsonApiSerializer(settings)</c> for custom Newtonsoft settings, or
+        /// <c>SystemTextJsonApiSerializer</c> (net8.0) / your own <see cref="IApiSerializer"/>.
         /// </summary>
-        public JsonSerializerSettings? DefaultJsonSerializerSettings { get; set; }
+        /// <exception cref="ArgumentNullException"></exception>
+        public IApiSerializer Serializer
+        {
+            get => _serializer;
+            set => _serializer = value ?? throw new ArgumentNullException(nameof(value));
+        }
 
         /// <summary>
         /// HTTP version of every request built by this api. Null (default) keeps the <see cref="HttpRequestMessage"/>

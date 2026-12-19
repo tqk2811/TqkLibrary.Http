@@ -1,6 +1,4 @@
 ﻿using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -11,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using TqkLibrary.Http.Enums;
 using TqkLibrary.Http.Exceptions;
+using TqkLibrary.Http.Serialization;
 using TqkLibrary.Http.Streams;
 
 namespace TqkLibrary.Http
@@ -195,28 +194,7 @@ namespace TqkLibrary.Http
             if (obj == null) throw new ArgumentNullException(nameof(obj));
             if (encoding == null) throw new ArgumentNullException(nameof(encoding));
 
-            HttpContent content;
-            if (encoding.CodePage == Encoding.UTF8.CodePage)
-            {
-                // Serialize straight to UTF-8 bytes: skips the intermediate string (2 bytes per char) and the
-                // copy StringContent makes of it. Still a byte array, so Content-Length is known (no chunked
-                // transfer) and the body can be resent on redirect.
-                MemoryStream buffer = new MemoryStream();
-                using (StreamWriter streamWriter = new StreamWriter(buffer, Utf8NoBom, 1024, leaveOpen: true))
-                using (JsonTextWriter jsonWriter = new JsonTextWriter(streamWriter))
-                {
-                    JsonSerializer serializer = JsonSerializer.CreateDefault(_baseApi.DefaultJsonSerializerSettings);
-                    jsonWriter.Formatting = serializer.Formatting;
-                    serializer.Serialize(jsonWriter, obj, null);
-                }
-                content = new ByteArrayContent(buffer.GetBuffer(), 0, (int)buffer.Length);
-                // Same header StringContent produces
-                content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = encoding.WebName };
-            }
-            else
-            {
-                content = new StringContent(JsonConvert.SerializeObject(obj, _baseApi.DefaultJsonSerializerSettings), encoding, "application/json");
-            }
+            HttpContent content = _baseApi.Serializer.Serialize(obj, encoding);
 
             // The body may hold credentials (login, password change, tokens): log its shape only, never its value
             this._baseApi.Logger?.LogTrace($"{nameof(WithJsonBody)}: {{type}}, {{length}} bytes", obj.GetType().FullName, content.Headers.ContentLength);
@@ -224,7 +202,6 @@ namespace TqkLibrary.Http
             this._httpContentDispose = true;
             return this;
         }
-        static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
 
         /// <summary>
         /// 
@@ -319,7 +296,7 @@ sec-ch-ua-form-factors:
                 }
 
                 if (httpRequestMessage.Headers.Accept.Count == 0 && _httpClient.DefaultRequestHeaders.Accept.Count == 0)
-                    httpRequestMessage.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+                    httpRequestMessage.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(_baseApi.Serializer.MediaType));
 
                 var bearer = _baseApi.Bearer;
                 if (bearer is not null && httpRequestMessage.Headers.Authorization is null)
@@ -561,12 +538,7 @@ sec-ch-ua-form-factors:
         async Task<TResult> DeserializeBufferedBodyAsync<TResult>(HttpResponseMessage rep, CancellationToken cancellationToken)
         {
             Stream stream = await ReadBodyAsStreamAsync(rep, cancellationToken).ConfigureAwait(false);
-            using StreamReader streamReader = new StreamReader(stream, GetBodyEncoding(rep.Content), detectEncodingFromByteOrderMarks: true);
-            using JsonTextReader jsonReader = new JsonTextReader(streamReader);
-            JsonSerializer serializer = JsonSerializer.CreateDefault(_baseApi.DefaultJsonSerializerSettings);
-            // JsonConvert.DeserializeObject(string) rejects trailing content after the JSON value: keep that
-            serializer.CheckAdditionalContent = true;
-            return serializer.Deserialize<TResult>(jsonReader)!;
+            return await _baseApi.Serializer.DeserializeAsync<TResult>(stream, GetBodyEncoding(rep.Content), cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -719,7 +691,7 @@ sec-ch-ua-form-factors:
         {
             ApiErrorKind kind = deserializeError is null ? ApiErrorKind.HttpStatus : ApiErrorKind.DeserializeFailed;
             bool isBodySensitive = _isSuccessBodySensitive && rep.IsSuccessStatusCode;
-            if (isBodySensitive && deserializeError is not null) deserializeError = RedactJsonError(deserializeError);
+            if (isBodySensitive && deserializeError is not null) deserializeError = _baseApi.Serializer.RedactException(deserializeError);
             Uri? requestUri = rep.RequestMessage?.RequestUri ?? _resolvedUri ?? _uri;
 
             if (typeof(TException).Equals(typeString))
@@ -742,7 +714,7 @@ sec-ch-ua-form-factors:
             {
                 try
                 {
-                    body = JsonConvert.DeserializeObject<TException>(content!, _baseApi.DefaultJsonSerializerSettings);
+                    body = _baseApi.Serializer.DeserializeError<TException>(content!);
                 }
                 catch (Exception ex)
                 {
@@ -761,29 +733,6 @@ sec-ch-ua-form-factors:
                 IsBodySensitive = isBodySensitive,
                     IsRawBodyTruncated = isRawBodyTruncated,
             };
-        }
-
-        /// <summary>
-        /// Newtonsoft messages quote the offending value (e.g. <c>Could not convert string to integer: sk-...</c>,
-        /// <c>Error converting value "sk-..." to type ...</c>), so for a secret body only the exception type and
-        /// the position are kept; the original exception, and its own inner chain, are dropped.
-        /// </summary>
-        static Exception RedactJsonError(Exception error)
-        {
-            const string omitted = "message omitted: sensitive body";
-            switch (error)
-            {
-                case JsonReaderException reader:
-                    return new JsonReaderException(
-                        $"{error.GetType().FullName} ({omitted}). Path '{reader.Path}', line {reader.LineNumber}, position {reader.LinePosition}.",
-                        reader.Path ?? string.Empty, reader.LineNumber, reader.LinePosition, null);
-                case JsonSerializationException serialization:
-                    return new JsonSerializationException(
-                        $"{error.GetType().FullName} ({omitted}). Path '{serialization.Path}', line {serialization.LineNumber}, position {serialization.LinePosition}.",
-                        serialization.Path ?? string.Empty, serialization.LineNumber, serialization.LinePosition, null);
-                default:
-                    return new Exception($"{error.GetType().FullName} ({omitted}).");
-            }
         }
 
         /// <summary>
