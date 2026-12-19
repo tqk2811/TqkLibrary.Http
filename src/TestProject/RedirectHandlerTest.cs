@@ -83,5 +83,28 @@ namespace TestProject
             Assert.AreEqual(HttpStatusCode.TemporaryRedirect, response.StatusCode);
             Assert.AreEqual(1, inner.Requests.Count);
         }
+
+        [DataTestMethod]
+        [DataRow("http://other.local/end", false, DisplayName = "other host")]
+        [DataRow("http://localhost:8080/end", false, DisplayName = "other port")]
+        [DataRow("https://localhost/end", false, DisplayName = "other scheme")]
+        [DataRow("http://localhost/end", true, DisplayName = "same origin")]
+        public async Task Redirect_Authorization_KeptOnlyForSameOrigin(string location, bool expectAuthorization)
+        {
+            using StubHandler inner = new StubHandler(request => Task.FromResult(request.RequestUri!.AbsolutePath == "/start"
+                ? Redirect(HttpStatusCode.Redirect, location)
+                : new HttpResponseMessage(HttpStatusCode.OK)));
+            using HttpClient client = new HttpClient(new RedirectHandler(inner), false);
+            using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get, "http://localhost/start");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "secret");
+            request.Headers.TryAddWithoutValidation("X-Custom", "1");
+
+            using HttpResponseMessage response = await client.SendAsync(request);
+
+            Assert.AreEqual(2, inner.Requests.Count);
+            HttpRequestMessage second = inner.Requests[1];
+            Assert.AreEqual(expectAuthorization, second.Headers.Authorization is not null);
+            Assert.AreEqual("1", second.Headers.GetValues("X-Custom").Single(), "other headers must still be copied");
+        }
     }
 }
