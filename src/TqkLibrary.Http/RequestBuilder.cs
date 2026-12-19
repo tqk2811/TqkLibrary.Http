@@ -638,7 +638,7 @@ sec-ch-ua-form-factors:
             if (isStreaming && timeout != Timeout.InfiniteTimeSpan)
                 deadline.CancelAfter(timeout);
             // Not every stream honours the token: disposing the response aborts the pending read on the connection
-            using CancellationTokenRegistration abort = isStreaming ? deadline.Token.Register(rep.Dispose) : default;
+            CancellationTokenRegistration abort = isStreaming ? deadline.Token.Register(rep.Dispose) : default;
 
             MemoryStream buffer = new MemoryStream();
             try
@@ -663,6 +663,13 @@ sec-ch-ua-form-factors:
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 throw;
+            }
+            finally
+            {
+                // Disposed right after the read, not at the end of the method: a timeout firing later must not
+                // dispose the response while its headers are still used to decode the body.
+                // Dispose waits for a callback already running.
+                abort.Dispose();
             }
 
             bool isTruncated = buffer.Length > maxBytes;
