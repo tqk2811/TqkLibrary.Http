@@ -1,12 +1,5 @@
 # Backlog TqkLibrary.Http
 
-### [Vừa] `BaseApi(HttpClient)` dispose luôn `HttpClient` do người gọi truyền vào
-
-- Vấn đề: constructor nhận `HttpClient` bên ngoài nhưng `Dispose(bool)` vẫn gọi `_httpClient.Dispose()`. Người gọi dùng chung một `HttpClient` (DI, `IHttpClientFactory`, nhiều API cùng client) sẽ gặp `ObjectDisposedException` ở các client khác sau khi dispose một API.
-- Vị trí: `src/TqkLibrary.Http/BaseApi.cs:38`, `src/TqkLibrary.Http/BaseApi.cs:53`
-- Vì sao: quyền sở hữu không rõ; nên thêm cờ `disposeHttpClient` (mặc định false cho ctor nhận `HttpClient`) hoặc ghi rõ trong XML doc.
-- Ngày ghi: 2026-11-30
-
 ### [Vừa] `RedirectHandler` gửi lại cùng `HttpContent` cho 307/308, hỏng với body dạng stream
 
 - Vấn đề: với 307/308 (và 301/302 không phải POST), body của hop trước được gán thẳng cho request mới. `StreamContent` trên stream không tua lại được chỉ đọc được một lần, hop sau gửi body rỗng hoặc ném lỗi.

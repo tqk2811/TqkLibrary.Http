@@ -33,11 +33,30 @@ namespace TqkLibrary.Http
         protected BaseApi(HttpMessageHandler httpMessageHandler, bool disposeHandler = false)
         {
             this._httpClient = new HttpClient(httpMessageHandler ?? throw new ArgumentNullException(nameof(httpMessageHandler)), disposeHandler);
+            this._disposeHttpClient = true;
         }
 
-        protected BaseApi(HttpClient httpClient)
+        readonly bool _disposeHttpClient;
+
+        /// <summary>
+        /// Uses an <see cref="HttpClient"/> owned by the caller (shared client, DI, <c>IHttpClientFactory</c>).
+        /// <see cref="Dispose()"/> does NOT dispose it; use <see cref="BaseApi(HttpClient, bool)"/> to hand over ownership.
+        /// </summary>
+        /// <param name="httpClient"></param>
+        /// <exception cref="ArgumentNullException"></exception>
+        protected BaseApi(HttpClient httpClient) : this(httpClient, false)
+        {
+        }
+
+        /// <summary>
+        /// </summary>
+        /// <param name="httpClient"></param>
+        /// <param name="disposeHttpClient">True to dispose <paramref name="httpClient"/> together with this api.</param>
+        /// <exception cref="ArgumentNullException"></exception>
+        protected BaseApi(HttpClient httpClient, bool disposeHttpClient)
         {
             this._httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+            this._disposeHttpClient = disposeHttpClient;
         }
 
         /// <summary>
@@ -52,7 +71,7 @@ namespace TqkLibrary.Http
 
         protected virtual void Dispose(bool disposing)
         {
-            if (disposing)
+            if (disposing && _disposeHttpClient)
                 _httpClient.Dispose();
         }
 
