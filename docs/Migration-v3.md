@@ -27,6 +27,8 @@ compile and change behavior silently, so search for them by hand:
 
 Notes:
 
+- Do not turn `ExecuteAsync<byte[]>()` or `ExecuteAsync<Stream>()` into `ExecuteJsonAsync<byte[]>()` / `<Stream>()`:
+  that parses the body as JSON. Use `ExecuteBytesAsync()` / `ExecuteStreamAsync()`.
 - `ExecuteJsonAsync<T>` has no `class` constraint: `ExecuteJsonAsync<int>()`, `<bool>`, `<Guid>`, structs all work.
 - `ExecuteJsonAsync<string>()` parses a JSON string (`"ok"` → `ok`); `ExecuteStringAsync()` returns the body text as is.
 - In 3.0 the type parameter of `ExecuteAsync<T>()` is the **error** body type, and the call returns no result.
