@@ -10,7 +10,7 @@ namespace TqkLibrary.Http.HttpClientHandles
     /// <para>
     /// The lock is held until the inner handler returns the response, i.e. until the headers arrive (or the
     /// whole body when the inner chain buffers it). With <see cref="HttpCompletionOption.ResponseHeadersRead"/>
-    /// (e.g. <c>ExecuteAsync&lt;Stream&gt;</c>) the body is still downloading while the next request is sent.
+    /// (e.g. <c>ExecuteStreamAsync</c>) the body is still downloading while the next request is sent.
     /// The lock is deliberately not held until the response is disposed: a caller that forgets to dispose a
     /// response would block every later request forever. Read the body to the end before starting the next
     /// call if strict one-at-a-time transfer is required.

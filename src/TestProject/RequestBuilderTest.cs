@@ -15,7 +15,7 @@ namespace TestProject
             using StubApi api = new StubApi(handler);
             using StringContent content = new StringContent("body");
 
-            await api.Build().WithUrlPost("http://localhost/x", content, dispose: false).ExecuteAsync<string>();
+            await api.Build().WithUrlPost("http://localhost/x", content, dispose: false).ExecuteStringAsync();
 
             Assert.AreEqual("body", await content.ReadAsStringAsync());
         }
@@ -31,7 +31,7 @@ namespace TestProject
                 .WithHeader("X-A", "1")
                 .WithHeader("X-A", "2")
                 .WithHeader("Content-Language", "vi")
-                .ExecuteAsync<string>();
+                .ExecuteStringAsync();
 
             Assert.AreEqual("2", handler.Requests[0].Headers.GetValues("X-A").Single());
         }
@@ -45,7 +45,7 @@ namespace TestProject
             await api.Build()
                 .WithUrlPost("http://localhost/x", new StringContent("body", Encoding.UTF8, "text/plain"))
                 .WithHeader("content-type", "application/json")
-                .ExecuteAsync<string>();
+                .ExecuteStringAsync();
 
             Assert.AreEqual("application/json", handler.Requests[0].Content!.Headers.GetValues("Content-Type").Single());
         }
@@ -162,7 +162,7 @@ namespace TestProject
             Task<string> call = api.Build()
                 .WithUrlGet("http://localhost/x")
                 .WithCompletionOption(HttpCompletionOption.ResponseHeadersRead)
-                .ExecuteAsync<string>();
+                .ExecuteStringAsync();
 
             Assert.AreSame(call, await Task.WhenAny(call, Task.Delay(5000)), "error body read is not bounded by HttpClient.Timeout");
             await Assert.ThrowsExceptionAsync<TimeoutException>(() => call);
@@ -191,7 +191,7 @@ namespace TestProject
 
             await api.Build()
                 .WithUrlPostJson("http://localhost/x", new { password = "secret-password" })
-                .ExecuteAsync<string>();
+                .ExecuteStringAsync();
 
             Assert.IsTrue(logger.Messages.Any(x => x.Contains("WithJsonBody")));
             Assert.IsFalse(logger.Messages.Any(x => x.Contains("secret-password")));
@@ -211,7 +211,7 @@ namespace TestProject
             await api.Build()
                 .WithUrl("http://localhost/x", HttpMethod.Post)
                 .WithJsonBody(payload, encoding)
-                .ExecuteAsync<string>();
+                .ExecuteStringAsync();
 
             HttpContent sent = handler.Requests[0].Content!;
             Assert.AreEqual(expected.Headers.ContentType!.ToString(), sent.Headers.ContentType!.ToString());
@@ -230,7 +230,7 @@ namespace TestProject
             await api.Build()
                 .WithUrlGet("http://localhost/x")
                 .WithHeader("Authorization", "Bearer secret-token")
-                .ExecuteAsync<string>();
+                .ExecuteStringAsync();
 
             Assert.IsTrue(logger.Messages.Any(x => x.Contains("Authorization")));
             Assert.IsFalse(logger.Messages.Any(x => x.Contains("secret-token")));

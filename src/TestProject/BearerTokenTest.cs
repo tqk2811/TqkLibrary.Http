@@ -33,9 +33,9 @@ namespace TestProject
             using Api api = new Api(handler);
 
             api.SetBearerToken("abc");
-            await api.Build().WithUrlGet("http://localhost/x").ExecuteAsync<string>();
+            await api.Build().WithUrlGet("http://localhost/x").ExecuteStringAsync();
             api.SetBearerToken(null);
-            await api.Build().WithUrlGet("http://localhost/x").ExecuteAsync<string>();
+            await api.Build().WithUrlGet("http://localhost/x").ExecuteStringAsync();
 
             Assert.AreEqual("Bearer abc", handler.Authorizations[0]?.ToString());
             Assert.IsNull(handler.Authorizations[1]);
@@ -48,7 +48,7 @@ namespace TestProject
             using Api api = new Api(handler);
 
             api.SetBearerToken("abc");
-            await api.Build().WithUrlGet("http://localhost/x").WithHeader("Authorization", "Basic xyz").ExecuteAsync<string>();
+            await api.Build().WithUrlGet("http://localhost/x").WithHeader("Authorization", "Basic xyz").ExecuteStringAsync();
 
             Assert.AreEqual("Basic xyz", handler.Authorizations[0]?.ToString());
         }

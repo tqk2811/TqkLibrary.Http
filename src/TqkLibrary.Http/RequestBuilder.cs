@@ -246,14 +246,15 @@ sec-ch-ua-form-factors:
         }
 
         /// <summary>
-        /// 
+        /// Sends the request and returns the raw response WITHOUT checking its status. The caller owns the
+        /// response and must dispose it. Honors <see cref="WithCompletionOption"/> (default: body buffered).
+        /// Prefer the <c>Execute*Async</c> methods, which check the status and read the body.
         /// </summary>
-        /// <returns></returns>
         /// <exception cref="InvalidOperationException"></exception>
-        public Task<HttpResponseMessage> ExecuteAsync(CancellationToken cancellationToken = default)
-            => ExecuteAsync(_completionOption, cancellationToken);
+        public Task<HttpResponseMessage> SendAsync(CancellationToken cancellationToken = default)
+            => SendCoreAsync(_completionOption, cancellationToken);
 
-        async Task<HttpResponseMessage> ExecuteAsync(HttpCompletionOption completionOption, CancellationToken cancellationToken)
+        async Task<HttpResponseMessage> SendCoreAsync(HttpCompletionOption completionOption, CancellationToken cancellationToken)
         {
             if (_method == null || _uri == null) throw new InvalidOperationException($"method or uri is null");
 
@@ -340,7 +341,7 @@ sec-ch-ua-form-factors:
         bool _isSuccessBodySensitive;
         /// <summary>
         /// Marks the body of a 2xx response of this call as secret (e.g. an endpoint that returns a freshly
-        /// issued token). If that body then fails to deserialize into TResult, the thrown <see cref="ApiException"/>
+        /// issued token). If that body then fails to deserialize (<see cref="ExecuteJsonAsync{T}"/>), the thrown <see cref="ApiException"/>
         /// has <see cref="ApiException.IsBodySensitive"/> set: its Message, ToString, Data and debugger display
         /// omit the body, and the Newtonsoft inner exception is replaced by a summary that keeps no value.
         /// Error bodies (non 2xx) are still printed, they are needed for diagnosis.
@@ -410,106 +411,181 @@ sec-ch-ua-form-factors:
         }
 
 
-        static readonly Type typeString = typeof(string);
-        static readonly Type typeBuffer = typeof(byte[]);
-        static readonly Type typeStream = typeof(Stream);
         /// <summary>
-        /// 
+        /// Executes the request and expects no body: checks the status (unless <see cref="WithCheckStatusCode"/>
+        /// turned it off), throws <see cref="ApiException{T}"/> of <see cref="string"/> on a non-success status,
+        /// and disposes the response. For 204 No Content and other calls whose body does not matter.
         /// </summary>
-        /// <typeparam name="TResult"></typeparam>
-        /// <typeparam name="TException"></typeparam>
-        /// <returns></returns>
         /// <exception cref="ApiException"></exception>
-        public async Task<TResult> ExecuteAsync<TResult, TException>(CancellationToken cancellationToken = default)
-            where TResult : class
-            where TException : class
+        public Task ExecuteAsync(CancellationToken cancellationToken = default)
+            => ExecuteAsync<string>(cancellationToken);
+
+        /// <summary>
+        /// Same as <see cref="ExecuteAsync(CancellationToken)"/>, with the error body deserialized into
+        /// <see cref="ApiException{T}.Body"/> of <typeparamref name="TError"/>.
+        /// <para>The type parameter is the ERROR type, not a result type: use <see cref="ExecuteJsonAsync{T, TError}"/> to read a result.</para>
+        /// </summary>
+        /// <typeparam name="TError">Type of the error body; <see cref="string"/> keeps it as text.</typeparam>
+        /// <exception cref="ApiException"></exception>
+        public Task ExecuteAsync<TError>(CancellationToken cancellationToken = default)
+            => ExecuteCoreAsync<bool, TError>(static (_, _) => Task.FromResult(true), ResponseMode.NoBody, cancellationToken);
+
+        /// <summary>
+        /// Executes the request and deserializes the success body with <see cref="BaseApi.Serializer"/>.
+        /// Any <typeparamref name="T"/> works, value types included (int, bool, Guid...). A body that does not match
+        /// throws <see cref="ApiException"/> of kind <see cref="ApiErrorKind.DeserializeFailed"/> with the raw body.
+        /// <para>For a JSON string response use <c>ExecuteJsonAsync&lt;string&gt;</c>; for the body as plain text use <see cref="ExecuteStringAsync(CancellationToken)"/>.</para>
+        /// </summary>
+        /// <exception cref="ApiException"></exception>
+        public Task<T> ExecuteJsonAsync<T>(CancellationToken cancellationToken = default)
+            => ExecuteJsonAsync<T, string>(cancellationToken);
+
+        /// <summary>
+        /// Same as <see cref="ExecuteJsonAsync{T}(CancellationToken)"/>, with the error body of a non-success status
+        /// deserialized into <see cref="ApiException{T}.Body"/> of <typeparamref name="TError"/>.
+        /// </summary>
+        /// <exception cref="ApiException"></exception>
+        public Task<T> ExecuteJsonAsync<T, TError>(CancellationToken cancellationToken = default)
+            => ExecuteCoreAsync<T, TError>(ReadJsonAsync<T, TError>, ResponseMode.Buffered, cancellationToken);
+
+        /// <summary>
+        /// Executes the request and returns the body as text, decoded with the Content-Type charset (UTF-8 when
+        /// missing or unknown; a byte order mark wins).
+        /// </summary>
+        /// <exception cref="ApiException"></exception>
+        public Task<string> ExecuteStringAsync(CancellationToken cancellationToken = default)
+            => ExecuteStringAsync<string>(cancellationToken);
+
+        /// <summary>
+        /// Same as <see cref="ExecuteStringAsync(CancellationToken)"/>, with a typed error body.
+        /// </summary>
+        /// <exception cref="ApiException"></exception>
+        public Task<string> ExecuteStringAsync<TError>(CancellationToken cancellationToken = default)
+            => ExecuteCoreAsync<string, TError>(ReadBodyAsStringAsync, ResponseMode.Buffered, cancellationToken);
+
+        /// <summary>
+        /// Executes the request and returns the body as bytes.
+        /// </summary>
+        /// <exception cref="ApiException"></exception>
+        public Task<byte[]> ExecuteBytesAsync(CancellationToken cancellationToken = default)
+            => ExecuteBytesAsync<string>(cancellationToken);
+
+        /// <summary>
+        /// Same as <see cref="ExecuteBytesAsync(CancellationToken)"/>, with a typed error body.
+        /// </summary>
+        /// <exception cref="ApiException"></exception>
+        public Task<byte[]> ExecuteBytesAsync<TError>(CancellationToken cancellationToken = default)
+            => ExecuteCoreAsync<byte[], TError>(ReadBodyAsBytesAsync, ResponseMode.Buffered, cancellationToken);
+
+        /// <summary>
+        /// Executes the request with <see cref="HttpCompletionOption.ResponseHeadersRead"/> (whatever
+        /// <see cref="WithCompletionOption"/> says) and returns the body as a stream that OWNS the response:
+        /// dispose the stream to release the connection.
+        /// <para>
+        /// <see cref="HttpClient.Timeout"/> does not cover reading this stream; wrap it in
+        /// <see cref="DeadlineStream"/> or pass a token to the reads to bound it. An error status is still checked
+        /// before the stream is returned.
+        /// </para>
+        /// </summary>
+        /// <exception cref="ApiException"></exception>
+        public Task<Stream> ExecuteStreamAsync(CancellationToken cancellationToken = default)
+            => ExecuteStreamAsync<string>(cancellationToken);
+
+        /// <summary>
+        /// Same as <see cref="ExecuteStreamAsync(CancellationToken)"/>, with a typed error body.
+        /// </summary>
+        /// <exception cref="ApiException"></exception>
+        public Task<Stream> ExecuteStreamAsync<TError>(CancellationToken cancellationToken = default)
+            => ExecuteCoreAsync<Stream, TError>(ReadBodyAsResponseStreamAsync, ResponseMode.Stream, cancellationToken);
+
+        enum ResponseMode
+        {
+            /// <summary>Body buffered (under HttpClient.Timeout) before it is read; response disposed after.</summary>
+            Buffered,
+            /// <summary>Body not read; response disposed.</summary>
+            NoBody,
+            /// <summary>ResponseHeadersRead; the result owns the response.</summary>
+            Stream,
+        }
+
+        async Task<T> ExecuteCoreAsync<T, TError>(Func<HttpResponseMessage, CancellationToken, Task<T>> readBody, ResponseMode mode, CancellationToken cancellationToken)
         {
             // Handing the stream to the caller requires ResponseHeadersRead: do not buffer it first.
-            HttpCompletionOption completionOption = typeof(TResult).Equals(typeStream)
+            HttpCompletionOption completionOption = mode == ResponseMode.Stream
                 ? HttpCompletionOption.ResponseHeadersRead
                 : _completionOption;
+            bool isStreaming = completionOption == HttpCompletionOption.ResponseHeadersRead;
 
-            HttpResponseMessage rep = await ExecuteAsync(completionOption, cancellationToken).ConfigureAwait(false);
-            if (!_isCheckStatusCode || rep.IsSuccessStatusCode)
-            {
-                if (typeof(TResult).Equals(typeBuffer))
-                {
-                    try
-                    {
-#if NETFRAMEWORK || NETSTANDARD
-                        return ((await rep.Content.ReadAsByteArrayAsync().ConfigureAwait(false)) as TResult)!;
-#else
-                        return ((await rep.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false)) as TResult)!;
-#endif
-                    }
-                    finally
-                    {
-                        rep.Dispose();
-                    }
-                }
-                if (typeof(TResult).Equals(typeStream))//not dispose rep
-                {
-                    try
-                    {
-#if NETFRAMEWORK || NETSTANDARD
-                        Stream stream = await rep.Content.ReadAsStreamAsync().ConfigureAwait(false);
-#else
-                        Stream stream = await rep.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-#endif
-                        return (new HttpResponseStreamWrapper(rep, stream) as TResult)!;
-                    }
-                    catch
-                    {
-                        rep.Dispose();
-                        throw;
-                    }
-                }
-            }
-
-
+            HttpResponseMessage rep = await SendCoreAsync(completionOption, cancellationToken).ConfigureAwait(false);
+            bool keepResponse = false;
             try
             {
                 if (_isCheckStatusCode && !rep.IsSuccessStatusCode)
                 {
                     // Error body: read only up to the cap, an error page can be huge and only its start helps
-                    bool isTruncated;
-                    string errorBody;
-                    (errorBody, isTruncated) = await ReadErrorBodyAsync(rep, completionOption == HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-                    throw CreateApiException<TException>(rep, errorBody, null, isTruncated);
+                    (string errorBody, bool isTruncated) = await ReadErrorBodyAsync(rep, isStreaming, cancellationToken).ConfigureAwait(false);
+                    throw CreateApiException<TError>(rep, errorBody, null, isTruncated);
                 }
 
-                // With ResponseHeadersRead (WithCompletionOption) HttpClient.Timeout no longer covers the body:
-                // buffer it under the same deadline so a half-open connection cannot hang here.
-                if (completionOption == HttpCompletionOption.ResponseHeadersRead)
-                    await BufferBodyWithTimeoutAsync(rep, cancellationToken).ConfigureAwait(false);
-
-                if (typeof(TResult).Equals(typeString))
-                    return ((await ReadBodyAsStringAsync(rep, cancellationToken).ConfigureAwait(false)) as TResult)!;
-
-                // Kept so the ApiException can tell "server returned an error" apart from
-                // "server returned 2xx but the body did not match TResult".
-                Exception deserializeError;
-                try
+                switch (mode)
                 {
-                    // The body is buffered at this point: deserialize from it directly instead of building a
-                    // string first, and re-read it as a string only when deserialization fails.
-                    return await DeserializeBufferedBodyAsync<TResult>(rep, cancellationToken).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    //jump to error, keeping the reason to attach to the ApiException
-                    deserializeError = ex;
-                }
+                    case ResponseMode.NoBody:
+                        return await readBody(rep, cancellationToken).ConfigureAwait(false);
 
-                // Decoded with the same charset fallback as the deserializer: ReadAsStringAsync throws a raw
-                // InvalidOperationException on an unknown charset, losing the deserialize error
-                string rawBody = await ReadBodyAsStringAsync(rep, cancellationToken).ConfigureAwait(false);
-                throw CreateApiException<TException>(rep, rawBody, deserializeError, false);
+                    case ResponseMode.Stream:
+                        T stream = await readBody(rep, cancellationToken).ConfigureAwait(false);
+                        keepResponse = true;
+                        return stream;
+
+                    default:
+                        // With ResponseHeadersRead (WithCompletionOption) HttpClient.Timeout no longer covers the body:
+                        // buffer it under the same deadline so a half-open connection cannot hang here.
+                        if (isStreaming)
+                            await BufferBodyWithTimeoutAsync(rep, cancellationToken).ConfigureAwait(false);
+                        return await readBody(rep, cancellationToken).ConfigureAwait(false);
+                }
             }
             finally
             {
-                rep.Dispose();
+                if (!keepResponse) rep.Dispose();
             }
+        }
+
+        async Task<T> ReadJsonAsync<T, TError>(HttpResponseMessage rep, CancellationToken cancellationToken)
+        {
+            // Kept so the ApiException can tell "server returned an error" apart from
+            // "server returned 2xx but the body did not match T".
+            Exception deserializeError;
+            try
+            {
+                // The body is buffered at this point: deserialize from it directly instead of building a
+                // string first, and re-read it as a string only when deserialization fails.
+                return await DeserializeBufferedBodyAsync<T>(rep, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                deserializeError = ex;
+            }
+
+            // Decoded with the same charset fallback as the deserializer: ReadAsStringAsync throws a raw
+            // InvalidOperationException on an unknown charset, losing the deserialize error
+            string rawBody = await ReadBodyAsStringAsync(rep, cancellationToken).ConfigureAwait(false);
+            throw CreateApiException<TError>(rep, rawBody, deserializeError, false);
+        }
+
+        static Task<byte[]> ReadBodyAsBytesAsync(HttpResponseMessage rep, CancellationToken cancellationToken)
+        {
+#if NETFRAMEWORK || NETSTANDARD
+            return rep.Content.ReadAsByteArrayAsync();
+#else
+            return rep.Content.ReadAsByteArrayAsync(cancellationToken);
+#endif
+        }
+
+        static async Task<Stream> ReadBodyAsResponseStreamAsync(HttpResponseMessage rep, CancellationToken cancellationToken)
+        {
+            Stream stream = await ReadBodyAsStreamAsync(rep, cancellationToken).ConfigureAwait(false);
+            return new HttpResponseStreamWrapper(rep, stream);
         }
 
         /// <summary>
@@ -687,14 +763,13 @@ sec-ch-ua-form-factors:
         /// still holds. Must run before the response is disposed.
         /// </summary>
         ApiException CreateApiException<TException>(HttpResponseMessage rep, string? content, Exception? deserializeError, bool isRawBodyTruncated)
-            where TException : class
         {
             ApiErrorKind kind = deserializeError is null ? ApiErrorKind.HttpStatus : ApiErrorKind.DeserializeFailed;
             bool isBodySensitive = _isSuccessBodySensitive && rep.IsSuccessStatusCode;
             if (isBodySensitive && deserializeError is not null) deserializeError = _baseApi.Serializer.RedactException(deserializeError);
             Uri? requestUri = rep.RequestMessage?.RequestUri ?? _resolvedUri ?? _uri;
 
-            if (typeof(TException).Equals(typeString))
+            if (typeof(TException) == typeof(string))
             {
                 return new ApiException<string>(rep, content, content, deserializeError)
                 {
@@ -706,7 +781,7 @@ sec-ch-ua-form-factors:
                 };
             }
 
-            TException? body = null;
+            TException? body = default;
             Exception? innerException = deserializeError;
             // A secret 2xx body is not an error body: parsing it into TException would only copy the secret
             // into Body.
@@ -731,18 +806,8 @@ sec-ch-ua-form-factors:
                 RequestMethod = _method,
                 RequestUri = requestUri,
                 IsBodySensitive = isBodySensitive,
-                    IsRawBodyTruncated = isRawBodyTruncated,
+                IsRawBodyTruncated = isRawBodyTruncated,
             };
-        }
-
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <typeparam name="TResult"></typeparam>
-        /// <returns></returns>
-        public Task<TResult> ExecuteAsync<TResult>(CancellationToken cancellationToken = default) where TResult : class
-        {
-            return ExecuteAsync<TResult, string>(cancellationToken);
         }
     }
 }

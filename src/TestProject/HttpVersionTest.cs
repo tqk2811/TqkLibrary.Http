@@ -30,7 +30,7 @@ namespace TestProject
         {
             using StubApi api = new StubApi(new Handler());
 
-            await api.Build().WithUrlGet("http://localhost/x").ExecuteAsync<string>();
+            await api.Build().WithUrlGet("http://localhost/x").ExecuteStringAsync();
 
             Assert.AreEqual(HttpVersion.Version11, api.Requests[0].Version);
             Assert.AreEqual(HttpVersionPolicy.RequestVersionOrLower, api.Requests[0].VersionPolicy);
@@ -41,7 +41,7 @@ namespace TestProject
         {
             using StubApi api = new StubApi(new Handler()) { Version = HttpVersion.Version20, Policy = HttpVersionPolicy.RequestVersionOrLower };
 
-            await api.Build().WithUrlGet("http://localhost/x").ExecuteAsync<string>();
+            await api.Build().WithUrlGet("http://localhost/x").ExecuteStringAsync();
 
             Assert.AreEqual(HttpVersion.Version20, api.Requests[0].Version);
             Assert.AreEqual(HttpVersionPolicy.RequestVersionOrLower, api.Requests[0].VersionPolicy);
@@ -52,7 +52,7 @@ namespace TestProject
         {
             using StubApi api = new StubApi(new Handler()) { Version = HttpVersion.Version11, Policy = HttpVersionPolicy.RequestVersionExact };
 
-            await api.Build().WithUrlGet("http://localhost/x").ExecuteAsync<string>();
+            await api.Build().WithUrlGet("http://localhost/x").ExecuteStringAsync();
 
             Assert.AreEqual(HttpVersion.Version11, api.Requests[0].Version);
             Assert.AreEqual(HttpVersionPolicy.RequestVersionExact, api.Requests[0].VersionPolicy);
@@ -63,8 +63,8 @@ namespace TestProject
         {
             using StubApi api = new StubApi(new Handler());
 
-            await api.Build().WithUrlGet("http://localhost/x").WithVersion(HttpVersion.Version20, HttpVersionPolicy.RequestVersionExact).ExecuteAsync<string>();
-            await api.Build().WithUrlGet("http://localhost/x").WithVersion(HttpVersion.Version11).ExecuteAsync<string>();
+            await api.Build().WithUrlGet("http://localhost/x").WithVersion(HttpVersion.Version20, HttpVersionPolicy.RequestVersionExact).ExecuteStringAsync();
+            await api.Build().WithUrlGet("http://localhost/x").WithVersion(HttpVersion.Version11).ExecuteStringAsync();
 
             Assert.AreEqual(HttpVersion.Version20, api.Requests[0].Version);
             Assert.AreEqual(HttpVersionPolicy.RequestVersionExact, api.Requests[0].VersionPolicy);

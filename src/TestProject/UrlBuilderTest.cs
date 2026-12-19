@@ -77,7 +77,7 @@ namespace TestProject
             CaptureHandler handler = new CaptureHandler();
             using CaptureApi api = new CaptureApi(handler);
 
-            await api.Build().WithUrlGet("api/x").ExecuteAsync<string>();
+            await api.Build().WithUrlGet("api/x").ExecuteStringAsync();
 
             Assert.IsNotNull(handler.Request);
             Assert.IsTrue(string.IsNullOrEmpty(handler.Request!.Headers.Host) || handler.Request.Headers.Host == "localhost:5001");

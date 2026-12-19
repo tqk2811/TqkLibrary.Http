@@ -53,7 +53,7 @@ namespace TestProject
                 }),
             };
 
-            await api.Build().WithUrl("http://localhost/x", HttpMethod.Post).WithJsonBody(new Item { Name = "a", Value = 1 }).ExecuteAsync<string>();
+            await api.Build().WithUrl("http://localhost/x", HttpMethod.Post).WithJsonBody(new Item { Name = "a", Value = 1 }).ExecuteStringAsync();
 
             Assert.AreEqual("{\"name\":\"a\",\"value\":1}", Encoding.UTF8.GetString(handler.Bodies[0]!));
         }
@@ -76,7 +76,7 @@ namespace TestProject
             using Handler handler = new Handler(_ => Json(HttpStatusCode.OK, "{\"name\":\"Tiếng Việt\",\"value\":7}", encoding));
             using StubApi api = new StubApi(handler) { Serializer = new SystemTextJsonApiSerializer() };
 
-            Item item = await api.Build().WithUrl("http://localhost/x", HttpMethod.Post).WithJsonBody(new Item { Name = "e", Value = 2 }, encoding).ExecuteAsync<Item>();
+            Item item = await api.Build().WithUrl("http://localhost/x", HttpMethod.Post).WithJsonBody(new Item { Name = "e", Value = 2 }, encoding).ExecuteJsonAsync<Item>();
 
             Assert.AreEqual("Tiếng Việt", item.Name);
             Assert.AreEqual(7, item.Value);
@@ -91,7 +91,7 @@ namespace TestProject
             using StubApi api = new StubApi(handler) { Serializer = new SystemTextJsonApiSerializer() };
 
             ApiException exception = await Assert.ThrowsExceptionAsync<ApiException<string>>(
-                () => api.Build().WithUrlGet("http://localhost/x").ExecuteAsync<Item>());
+                () => api.Build().WithUrlGet("http://localhost/x").ExecuteJsonAsync<Item>());
 
             Assert.AreEqual(ApiErrorKind.DeserializeFailed, exception.Kind);
             Assert.IsInstanceOfType(exception.InnerException, typeof(System.Text.Json.JsonException));
@@ -104,7 +104,7 @@ namespace TestProject
             using StubApi api = new StubApi(handler) { Serializer = new SystemTextJsonApiSerializer() };
 
             ApiException<Item> exception = await Assert.ThrowsExceptionAsync<ApiException<Item>>(
-                () => api.Build().WithUrlGet("http://localhost/x").ExecuteAsync<Item, Item>());
+                () => api.Build().WithUrlGet("http://localhost/x").ExecuteJsonAsync<Item, Item>());
 
             Assert.AreEqual("bad", exception.Body!.Name);
         }
@@ -116,7 +116,7 @@ namespace TestProject
             using StubApi api = new StubApi(handler) { Serializer = new SystemTextJsonApiSerializer() };
 
             ApiException exception = await Assert.ThrowsExceptionAsync<ApiException<string>>(
-                () => api.Build().WithUrlGet("http://localhost/x").WithSensitiveSuccessBody().ExecuteAsync<Item>());
+                () => api.Build().WithUrlGet("http://localhost/x").WithSensitiveSuccessBody().ExecuteJsonAsync<Item>());
 
             Assert.IsTrue(exception.IsBodySensitive);
             Assert.IsFalse(exception.ToString().Contains("sk-secret"));
