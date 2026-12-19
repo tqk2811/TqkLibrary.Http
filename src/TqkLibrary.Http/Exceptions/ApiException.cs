@@ -142,7 +142,9 @@ namespace TqkLibrary.Http.Exceptions
 
         /// <summary>
         /// <see cref="RawBody"/> holds only the start of an error body: the rest went past
-        /// <see cref="BaseApi.MaxErrorBodyBytes"/> and was not read.
+        /// <see cref="BaseApi.MaxErrorBodyBytes"/> and was not read. A multi-byte character cut by the limit is
+        /// dropped. A truncated JSON body usually no longer parses: <c>Body</c> is then null and the parse error
+        /// is in <see cref="Exception.InnerException"/>.
         /// </summary>
         public bool IsRawBodyTruncated { get; init; }
 

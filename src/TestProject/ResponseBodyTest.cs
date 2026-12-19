@@ -104,6 +104,19 @@ namespace TestProject
         }
 
         [TestMethod]
+        public async Task Execute_ErrorBodyCutInsideMultiByteChar_DropsPartialChar()
+        {
+            // "é" is 2 bytes in UTF-8: a 3 byte cap ends in the middle of the second one
+            using StubApi api = new StubApi(_ => Response(HttpStatusCode.InternalServerError, "ééé", mediaType: "text/plain"));
+
+            ApiException exception = await Assert.ThrowsExceptionAsync<ApiException<string>>(
+                () => api.Build().WithUrlGet("http://localhost/x").WithMaxErrorBodyBytes(3).ExecuteAsync<string>());
+
+            Assert.AreEqual("é", exception.RawBody);
+            Assert.IsTrue(exception.IsRawBodyTruncated);
+        }
+
+        [TestMethod]
         public async Task Execute_ErrorBodyUnderCap_IsNotTruncatedAndDeserialized()
         {
             using StubApi api = new StubApi(_ => Response(HttpStatusCode.BadRequest, "{\"Name\":\"bad\",\"Value\":1}"));

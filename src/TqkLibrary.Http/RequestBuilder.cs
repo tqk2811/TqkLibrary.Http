@@ -667,8 +667,7 @@ sec-ch-ua-form-factors:
 
             bool isTruncated = buffer.Length > maxBytes;
             int length = (int)Math.Min(buffer.Length, maxBytes);
-            using StreamReader reader = new StreamReader(new MemoryStream(buffer.GetBuffer(), 0, length), GetBodyEncoding(rep.Content), detectEncodingFromByteOrderMarks: true);
-            return (reader.ReadToEnd(), isTruncated);
+            return (DecodeBody(buffer.GetBuffer(), length, rep.Content, isTruncated), isTruncated);
         }
 
         // Credentials must not reach the log, even at Trace level
