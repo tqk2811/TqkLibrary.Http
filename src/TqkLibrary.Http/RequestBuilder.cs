@@ -523,7 +523,10 @@ sec-ch-ua-form-factors:
                     deserializeError = ex;
                 }
 
-                string rawBody = await ReadBodyAsStringAsync(rep, cancellationToken).ConfigureAwait(false);
+                // Decoded with the same charset fallback as the deserializer: ReadAsStringAsync throws a raw
+                // InvalidOperationException on an unknown charset, losing the deserialize error
+                byte[] bytes = await rep.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                string rawBody = DecodeBody(bytes, bytes.Length, rep.Content, false);
                 throw CreateApiException<TException>(rep, rawBody, deserializeError, false);
             }
             finally
@@ -580,6 +583,48 @@ sec-ch-ua-form-factors:
             }
             return Encoding.UTF8;
         }
+
+        /// <summary>
+        /// Decodes a body with its charset (see <see cref="GetBodyEncoding"/>); a byte order mark wins.
+        /// When <paramref name="isTruncated"/> the bytes were cut at an arbitrary point: an incomplete
+        /// multi-byte sequence at the end is dropped instead of turning into U+FFFD.
+        /// </summary>
+        static string DecodeBody(byte[] bytes, int count, HttpContent content, bool isTruncated)
+        {
+            Encoding encoding = GetBodyEncoding(content);
+            int offset = 0;
+            foreach (Encoding bomEncoding in _bomEncodings)
+            {
+                byte[] preamble = bomEncoding.GetPreamble();
+                if (StartsWith(bytes, count, preamble))
+                {
+                    encoding = bomEncoding;
+                    offset = preamble.Length;
+                    break;
+                }
+            }
+            Decoder decoder = encoding.GetDecoder();
+            char[] chars = new char[encoding.GetMaxCharCount(count - offset)];
+            // flush: false keeps a trailing partial sequence inside the decoder rather than emitting U+FFFD
+            int charCount = decoder.GetChars(bytes, offset, count - offset, chars, 0, flush: !isTruncated);
+            return new string(chars, 0, charCount);
+        }
+        static bool StartsWith(byte[] bytes, int count, byte[] prefix)
+        {
+            if (count < prefix.Length) return false;
+            for (int i = 0; i < prefix.Length; i++)
+                if (bytes[i] != prefix[i]) return false;
+            return true;
+        }
+        // UTF-32 LE before UTF-16 LE: its BOM starts with the UTF-16 LE one
+        static readonly Encoding[] _bomEncodings = new Encoding[]
+        {
+            new UTF8Encoding(true),
+            new UTF32Encoding(false, true),
+            new UTF32Encoding(true, true),
+            new UnicodeEncoding(false, true),
+            new UnicodeEncoding(true, true),
+        };
 
         /// <summary>
         /// Reads at most <see cref="BaseApi.MaxErrorBodyBytes"/> bytes of an error body. With ResponseHeadersRead the read

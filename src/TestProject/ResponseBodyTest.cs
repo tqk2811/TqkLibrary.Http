@@ -85,6 +85,25 @@ namespace TestProject
         }
 
         [TestMethod]
+        public async Task Execute_BadJsonWithUnknownCharset_KeepsDeserializeErrorAndRawBody()
+        {
+            const string body = "not json";
+            using StubApi api = new StubApi(_ =>
+            {
+                ByteArrayContent content = new ByteArrayContent(Encoding.UTF8.GetBytes(body));
+                content.Headers.TryAddWithoutValidation("Content-Type", "application/json; charset=no-such-charset");
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+            });
+
+            ApiException exception = await Assert.ThrowsExceptionAsync<ApiException<string>>(
+                () => api.Build().WithUrlGet("http://localhost/x").ExecuteAsync<Item>());
+
+            Assert.AreEqual(ApiErrorKind.DeserializeFailed, exception.Kind);
+            Assert.AreEqual(body, exception.RawBody);
+            Assert.IsInstanceOfType(exception.InnerException, typeof(Newtonsoft.Json.JsonException));
+        }
+
+        [TestMethod]
         public async Task Execute_ErrorBodyUnderCap_IsNotTruncatedAndDeserialized()
         {
             using StubApi api = new StubApi(_ => Response(HttpStatusCode.BadRequest, "{\"Name\":\"bad\",\"Value\":1}"));
