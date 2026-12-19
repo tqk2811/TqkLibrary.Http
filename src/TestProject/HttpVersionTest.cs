@@ -12,7 +12,7 @@ namespace TestProject
             public StubApi(Handler handler) : base(handler, true) => Requests = handler.Requests;
             public new RequestBuilder Build() => base.Build();
             public Version? Version { set => DefaultRequestVersion = value; }
-            public HttpVersionPolicy Policy { set => DefaultVersionPolicy = value; }
+            public HttpVersionPolicy? Policy { set => DefaultVersionPolicy = value; }
         }
 
         class Handler : HttpMessageHandler
@@ -26,13 +26,24 @@ namespace TestProject
         }
 
         [TestMethod]
-        public async Task Request_DefaultsToHttp2OrLower()
+        public async Task Request_DefaultsToHttp11()
         {
             using StubApi api = new StubApi(new Handler());
 
             await api.Build().WithUrlGet("http://localhost/x").ExecuteAsync<string>();
 
-            Assert.AreEqual(new Version(2, 0), api.Requests[0].Version);
+            Assert.AreEqual(HttpVersion.Version11, api.Requests[0].Version);
+            Assert.AreEqual(HttpVersionPolicy.RequestVersionOrLower, api.Requests[0].VersionPolicy);
+        }
+
+        [TestMethod]
+        public async Task Request_Http2OptIn_SendsVersion20OrLower()
+        {
+            using StubApi api = new StubApi(new Handler()) { Version = HttpVersion.Version20, Policy = HttpVersionPolicy.RequestVersionOrLower };
+
+            await api.Build().WithUrlGet("http://localhost/x").ExecuteAsync<string>();
+
+            Assert.AreEqual(HttpVersion.Version20, api.Requests[0].Version);
             Assert.AreEqual(HttpVersionPolicy.RequestVersionOrLower, api.Requests[0].VersionPolicy);
         }
 

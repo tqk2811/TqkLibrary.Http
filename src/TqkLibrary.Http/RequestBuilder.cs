@@ -297,7 +297,8 @@ sec-ch-ua-form-factors:
             Version? version = _version ?? _baseApi.DefaultRequestVersion;
             if (version is not null) httpRequestMessage.Version = version;
 #if NET5_0_OR_GREATER
-            httpRequestMessage.VersionPolicy = _versionPolicy ?? _baseApi.DefaultVersionPolicy;
+            HttpVersionPolicy? versionPolicy = _versionPolicy ?? _baseApi.DefaultVersionPolicy;
+            if (versionPolicy is not null) httpRequestMessage.VersionPolicy = versionPolicy.Value;
 #endif
             try
             {

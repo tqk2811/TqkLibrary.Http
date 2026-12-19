@@ -24,34 +24,28 @@ namespace TqkLibrary.Http
         /// </summary>
         internal protected JsonSerializerSettings? DefaultJsonSerializerSettings { get; set; }
 
-#if NET5_0_OR_GREATER
         /// <summary>
-        /// HTTP version of every request built by this api. Null keeps the <see cref="HttpRequestMessage"/>
-        /// default (1.1). Default 2.0: with <see cref="DefaultVersionPolicy"/> = <see cref="HttpVersionPolicy.RequestVersionOrLower"/>
-        /// HTTPS negotiates HTTP/2 through ALPN and falls back to 1.1, plain http stays on 1.1.
+        /// HTTP version of every request built by this api. Null (default) keeps the <see cref="HttpRequestMessage"/>
+        /// default, HTTP/1.1, on every target.
         /// <para>
-        /// h2c (HTTP/2 over cleartext http) needs <see cref="HttpVersionPolicy.RequestVersionExact"/> (or
-        /// RequestVersionOrHigher with prior knowledge). With HTTP/2 every request to a host shares one
-        /// connection; set <c>SocketsHttpHandler.EnableMultipleHttp2Connections = true</c> on the handler so
-        /// heavy parallel use is not limited by the server's concurrent stream limit.
+        /// HTTP/2 is opt-in: on net5.0+ set this to <see cref="HttpVersion"/>.Version20 together with
+        /// <c>DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower</c> (recommended): HTTPS then negotiates
+        /// HTTP/2 through ALPN and falls back to 1.1, plain http stays on 1.1. h2c (HTTP/2 over cleartext http)
+        /// needs <c>HttpVersionPolicy.RequestVersionExact</c> (or RequestVersionOrHigher with prior knowledge).
+        /// With HTTP/2 every request to a host shares one connection; set
+        /// <c>SocketsHttpHandler.EnableMultipleHttp2Connections = true</c> on the handler so heavy parallel use is
+        /// not limited by the server's concurrent stream limit. .NET Framework's handler rejects 2.0.
         /// </para>
-        /// Override per call with <see cref="RequestBuilder.WithVersion(Version, HttpVersionPolicy)"/>.
-        /// </summary>
-        internal protected Version? DefaultRequestVersion { get; set; } = new Version(2, 0);
-
-        /// <summary>
-        /// Version policy of every request built by this api. Default <see cref="HttpVersionPolicy.RequestVersionOrLower"/>.
-        /// See <see cref="DefaultRequestVersion"/>.
-        /// </summary>
-        internal protected HttpVersionPolicy DefaultVersionPolicy { get; set; } = HttpVersionPolicy.RequestVersionOrLower;
-#else
-        /// <summary>
-        /// HTTP version of every request built by this api. Null (default on this target) keeps the
-        /// <see cref="HttpRequestMessage"/> default (1.1): .NET Framework's handler rejects 2.0 and this target
-        /// has no version policy to fall back with. Set 2.0 only when the runtime handler supports it.
-        /// Override per call with <see cref="RequestBuilder.WithVersion(Version)"/>.
+        /// Override per call with <c>RequestBuilder.WithVersion</c>.
         /// </summary>
         internal protected Version? DefaultRequestVersion { get; set; }
+#if NET5_0_OR_GREATER
+
+        /// <summary>
+        /// Version policy of every request built by this api. Null (default) keeps the <see cref="HttpRequestMessage"/>
+        /// default (<see cref="HttpVersionPolicy.RequestVersionOrLower"/>). See <see cref="DefaultRequestVersion"/>.
+        /// </summary>
+        internal protected HttpVersionPolicy? DefaultVersionPolicy { get; set; }
 #endif
 
         int _maxErrorBodyBytes = 64 * 1024;
