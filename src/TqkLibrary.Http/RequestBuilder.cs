@@ -374,6 +374,20 @@ sec-ch-ua-form-factors:
         // and no timeout protected the body read afterwards -> a half-open connection (a proxy or the network
         // dying midway) made a tokenless ReadAsStringAsync() hang forever.
         // Streaming (large downloads, partial reads) is opt-in through WithCompletionOption.
+        int? _maxErrorBodyBytes;
+        /// <summary>
+        /// Overrides <see cref="BaseApi.MaxErrorBodyBytes"/> for this call.
+        /// </summary>
+        /// <param name="maxBytes">At least 0.</param>
+        /// <returns></returns>
+        /// <exception cref="ArgumentOutOfRangeException"></exception>
+        public RequestBuilder WithMaxErrorBodyBytes(int maxBytes)
+        {
+            if (maxBytes < 0) throw new ArgumentOutOfRangeException(nameof(maxBytes));
+            _maxErrorBodyBytes = maxBytes;
+            return this;
+        }
+
         HttpCompletionOption _completionOption = HttpCompletionOption.ResponseContentRead;
         public RequestBuilder WithCompletionOption(HttpCompletionOption completionOption)
         {
@@ -439,50 +453,141 @@ sec-ch-ua-form-factors:
             }
 
 
-            // Kept so the ApiException can tell "server returned an error" apart from
-            // "server returned 2xx but the body did not match TResult".
-            Exception? deserializeError = null;
             try
             {
-                // With ResponseHeadersRead (stream result or WithCompletionOption) HttpClient.Timeout no longer
-                // covers the body: buffer it under the same deadline so a half-open connection cannot hang here.
+                if (_isCheckStatusCode && !rep.IsSuccessStatusCode)
+                {
+                    // Error body: read only up to the cap, an error page can be huge and only its start helps
+                    bool isTruncated;
+                    string errorBody;
+                    (errorBody, isTruncated) = await ReadErrorBodyAsync(rep, completionOption == HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+                    throw CreateApiException<TException>(rep, errorBody, null, isTruncated);
+                }
+
+                // With ResponseHeadersRead (WithCompletionOption) HttpClient.Timeout no longer covers the body:
+                // buffer it under the same deadline so a half-open connection cannot hang here.
                 if (completionOption == HttpCompletionOption.ResponseHeadersRead)
                     await BufferBodyWithTimeoutAsync(rep, cancellationToken).ConfigureAwait(false);
 
-                string? content_res = await rep.Content
-#if NETFRAMEWORK || NETSTANDARD
-                        .ReadAsStringAsync()
-#else
-                    .ReadAsStringAsync(cancellationToken)
-#endif
-                        .ConfigureAwait(false);
+                if (typeof(TResult).Equals(typeString))
+                    return ((await ReadBodyAsStringAsync(rep, cancellationToken).ConfigureAwait(false)) as TResult)!;
 
-                if (!_isCheckStatusCode || rep.IsSuccessStatusCode)
+                // Kept so the ApiException can tell "server returned an error" apart from
+                // "server returned 2xx but the body did not match TResult".
+                Exception deserializeError;
+                try
                 {
-                    if (typeof(TResult).Equals(typeString))
-                    {
-                        return (content_res as TResult)!;
-                    }
-                    else
-                    {
-                        try
-                        {
-                            return JsonConvert.DeserializeObject<TResult>(content_res, _baseApi.DefaultJsonSerializerSettings)!;
-                        }
-                        catch (Exception ex)
-                        {
-                            //jump to error, keeping the reason to attach to the ApiException
-                            deserializeError = ex;
-                        }
-                    }
+                    // The body is buffered at this point: deserialize from it directly instead of building a
+                    // string first, and re-read it as a string only when deserialization fails.
+                    return await DeserializeBufferedBodyAsync<TResult>(rep, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    //jump to error, keeping the reason to attach to the ApiException
+                    deserializeError = ex;
                 }
 
-                throw CreateApiException<TException>(rep, content_res, deserializeError);
+                string rawBody = await ReadBodyAsStringAsync(rep, cancellationToken).ConfigureAwait(false);
+                throw CreateApiException<TException>(rep, rawBody, deserializeError, false);
             }
             finally
             {
                 rep.Dispose();
             }
+        }
+
+        static Task<string> ReadBodyAsStringAsync(HttpResponseMessage rep, CancellationToken cancellationToken)
+        {
+#if NETFRAMEWORK || NETSTANDARD
+            return rep.Content.ReadAsStringAsync();
+#else
+            return rep.Content.ReadAsStringAsync(cancellationToken);
+#endif
+        }
+
+        static Task<Stream> ReadBodyAsStreamAsync(HttpResponseMessage rep, CancellationToken cancellationToken)
+        {
+#if NETFRAMEWORK || NETSTANDARD
+            return rep.Content.ReadAsStreamAsync();
+#else
+            return rep.Content.ReadAsStreamAsync(cancellationToken);
+#endif
+        }
+
+        async Task<TResult> DeserializeBufferedBodyAsync<TResult>(HttpResponseMessage rep, CancellationToken cancellationToken)
+        {
+            Stream stream = await ReadBodyAsStreamAsync(rep, cancellationToken).ConfigureAwait(false);
+            using StreamReader streamReader = new StreamReader(stream, GetBodyEncoding(rep.Content), detectEncodingFromByteOrderMarks: true);
+            using JsonTextReader jsonReader = new JsonTextReader(streamReader);
+            JsonSerializer serializer = JsonSerializer.CreateDefault(_baseApi.DefaultJsonSerializerSettings);
+            // JsonConvert.DeserializeObject(string) rejects trailing content after the JSON value: keep that
+            serializer.CheckAdditionalContent = true;
+            return serializer.Deserialize<TResult>(jsonReader)!;
+        }
+
+        /// <summary>
+        /// Charset of the Content-Type, falling back to UTF-8 like <c>ReadAsStringAsync</c> does when it is
+        /// missing. A byte order mark still wins (StreamReader detects it).
+        /// </summary>
+        static Encoding GetBodyEncoding(HttpContent content)
+        {
+            string? charset = content.Headers.ContentType?.CharSet;
+            if (!string.IsNullOrWhiteSpace(charset))
+            {
+                try
+                {
+                    return Encoding.GetEncoding(charset!.Trim('"', '\'', ' '));
+                }
+                catch (ArgumentException)
+                {
+                }
+            }
+            return Encoding.UTF8;
+        }
+
+        /// <summary>
+        /// Reads at most <see cref="MaxErrorBodyBytes"/> bytes of an error body. With ResponseHeadersRead the read
+        /// is bounded by HttpClient.Timeout, like the rest of the body.
+        /// </summary>
+        async Task<(string body, bool isTruncated)> ReadErrorBodyAsync(HttpResponseMessage rep, bool isStreaming, CancellationToken cancellationToken)
+        {
+            int maxBytes = _maxErrorBodyBytes ?? _baseApi.MaxErrorBodyBytes;
+            TimeSpan timeout = _baseApi._httpClient.Timeout;
+            using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            if (isStreaming && timeout != Timeout.InfiniteTimeSpan)
+                deadline.CancelAfter(timeout);
+            // Not every stream honours the token: disposing the response aborts the pending read on the connection
+            using CancellationTokenRegistration abort = isStreaming ? deadline.Token.Register(rep.Dispose) : default;
+
+            MemoryStream buffer = new MemoryStream();
+            try
+            {
+                Stream stream = await ReadBodyAsStreamAsync(rep, deadline.Token).ConfigureAwait(false);
+                byte[] chunk = new byte[(int)Math.Min(16 * 1024, (long)maxBytes + 1)];
+                // One byte past the cap tells "exactly at the cap" apart from "cut"
+                long remaining = (long)maxBytes + 1;
+                while (remaining > 0)
+                {
+                    int read = await stream.ReadAsync(chunk, 0, (int)Math.Min(chunk.Length, remaining), deadline.Token).ConfigureAwait(false);
+                    if (read == 0) break;
+                    buffer.Write(chunk, 0, read);
+                    remaining -= read;
+                }
+            }
+            catch (Exception) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                throw new TimeoutException($"Reading the response body did not finish within HttpClient.Timeout ({timeout}).");
+            }
+            catch (Exception) when (cancellationToken.IsCancellationRequested)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                throw;
+            }
+
+            bool isTruncated = buffer.Length > maxBytes;
+            int length = (int)Math.Min(buffer.Length, maxBytes);
+            using StreamReader reader = new StreamReader(new MemoryStream(buffer.GetBuffer(), 0, length), GetBodyEncoding(rep.Content), detectEncodingFromByteOrderMarks: true);
+            return (reader.ReadToEnd(), isTruncated);
         }
 
         // Credentials must not reach the log, even at Trace level
@@ -517,7 +622,7 @@ sec-ch-ua-form-factors:
         /// Builds the <see cref="ApiException"/> for a failed call, with every piece of context the response
         /// still holds. Must run before the response is disposed.
         /// </summary>
-        ApiException CreateApiException<TException>(HttpResponseMessage rep, string? content, Exception? deserializeError)
+        ApiException CreateApiException<TException>(HttpResponseMessage rep, string? content, Exception? deserializeError, bool isRawBodyTruncated)
             where TException : class
         {
             ApiErrorKind kind = deserializeError is null ? ApiErrorKind.HttpStatus : ApiErrorKind.DeserializeFailed;
@@ -533,6 +638,7 @@ sec-ch-ua-form-factors:
                     RequestMethod = _method,
                     RequestUri = requestUri,
                     IsBodySensitive = isBodySensitive,
+                    IsRawBodyTruncated = isRawBodyTruncated,
                 };
             }
 
@@ -561,6 +667,7 @@ sec-ch-ua-form-factors:
                 RequestMethod = _method,
                 RequestUri = requestUri,
                 IsBodySensitive = isBodySensitive,
+                    IsRawBodyTruncated = isRawBodyTruncated,
             };
         }
 

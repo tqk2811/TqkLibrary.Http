@@ -141,6 +141,12 @@ namespace TqkLibrary.Http.Exceptions
         public bool IsBodySensitive { get; init; }
 
         /// <summary>
+        /// <see cref="RawBody"/> holds only the start of an error body: the rest went past
+        /// <see cref="BaseApi.MaxErrorBodyBytes"/> and was not read.
+        /// </summary>
+        public bool IsRawBodyTruncated { get; init; }
+
+        /// <summary>
         /// The deserialized body, readable without knowing the type argument, for shared logging code that
         /// catches <see cref="ApiException"/>. See <see cref="ApiException{T}.Body"/> for the typed value.
         /// </summary>
@@ -166,9 +172,10 @@ namespace TqkLibrary.Http.Exceptions
             get
             {
                 string type = string.IsNullOrWhiteSpace(ContentType) ? "unknown" : ContentType!;
-                return IsBodyText
+                string summary = IsBodyText
                     ? $"{type}, {BodyLength} chars"
                     : $"{type}, {ContentLength ?? BodyLength} bytes";
+                return IsRawBodyTruncated ? summary + " (truncated)" : summary;
             }
         }
 
@@ -315,6 +322,7 @@ namespace TqkLibrary.Http.Exceptions
             SetIfAbsent(data, nameof(BodyLength), BodyLength);
             SetIfAbsent(data, nameof(Kind), Kind.ToString());
             if (IsBodySensitive) SetIfAbsent(data, nameof(IsBodySensitive), true);
+            if (IsRawBodyTruncated) SetIfAbsent(data, nameof(IsRawBodyTruncated), true);
             if (IsBodyPrintable(MaxBodyLengthInDetail)) SetIfAbsent(data, nameof(RawBody), RawBody);
         }
 

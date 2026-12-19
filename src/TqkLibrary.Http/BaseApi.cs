@@ -24,6 +24,19 @@ namespace TqkLibrary.Http
         /// </summary>
         internal protected JsonSerializerSettings? DefaultJsonSerializerSettings { get; set; }
 
+        int _maxErrorBodyBytes = 64 * 1024;
+        /// <summary>
+        /// Most bytes of a non-success response body read into <see cref="Exceptions.ApiException.RawBody"/>
+        /// (and deserialized into the error type). The rest is not downloaded; <see cref="Exceptions.ApiException.IsRawBodyTruncated"/>
+        /// tells it was cut. Default 64 KiB. Override per call with <see cref="RequestBuilder.WithMaxErrorBodyBytes"/>.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException"></exception>
+        internal protected int MaxErrorBodyBytes
+        {
+            get => _maxErrorBodyBytes;
+            set => _maxErrorBodyBytes = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value));
+        }
+
         /// <summary>
         /// 
         /// </summary>
