@@ -182,6 +182,44 @@ namespace TestProject
         }
 
         [TestMethod]
+        public async Task WithJsonBody_TraceLog_DoesNotContainBody()
+        {
+            using StubHandler handler = new StubHandler(_ => Ok());
+            using StubApi api = new StubApi(handler);
+            ListLogger logger = new ListLogger();
+            api.Logger = logger;
+
+            await api.Build()
+                .WithUrlPostJson("http://localhost/x", new { password = "secret-password" })
+                .ExecuteAsync<string>();
+
+            Assert.IsTrue(logger.Messages.Any(x => x.Contains("WithJsonBody")));
+            Assert.IsFalse(logger.Messages.Any(x => x.Contains("secret-password")));
+        }
+
+        [DataTestMethod]
+        [DataRow("utf-8")]
+        [DataRow("utf-16")]
+        public async Task WithJsonBody_SameBodyAndContentTypeAsStringContent(string encodingName)
+        {
+            Encoding encoding = Encoding.GetEncoding(encodingName);
+            var payload = new { name = "Tiếng Việt \u2603 \"q\"", n = 1.5, list = new[] { 1, 2 } };
+            using StubHandler handler = new StubHandler(_ => Ok());
+            using StubApi api = new StubApi(handler);
+            using StringContent expected = new StringContent(Newtonsoft.Json.JsonConvert.SerializeObject(payload), encoding, "application/json");
+
+            await api.Build()
+                .WithUrl("http://localhost/x", HttpMethod.Post)
+                .WithJsonBody(payload, encoding)
+                .ExecuteAsync<string>();
+
+            HttpContent sent = handler.Requests[0].Content!;
+            Assert.AreEqual(expected.Headers.ContentType!.ToString(), sent.Headers.ContentType!.ToString());
+            Assert.AreEqual(expected.Headers.ContentLength, sent.Headers.ContentLength);
+            CollectionAssert.AreEqual(await expected.ReadAsByteArrayAsync(), handler.Bodies[0]);
+        }
+
+        [TestMethod]
         public async Task ExecuteAsync_TraceLog_MasksAuthorizationHeader()
         {
             using StubHandler handler = new StubHandler(_ => Ok());
@@ -229,6 +267,7 @@ namespace TestProject
         {
             readonly Func<HttpRequestMessage, HttpResponseMessage> _respond;
             public List<HttpRequestMessage> Requests { get; } = new List<HttpRequestMessage>();
+            public List<byte[]?> Bodies { get; } = new List<byte[]?>();
 
             public StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond)
             {
@@ -238,6 +277,7 @@ namespace TestProject
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
                 Requests.Add(request);
+                Bodies.Add(request.Content?.ReadAsByteArrayAsync().Result);
                 HttpResponseMessage response = _respond(request);
                 response.RequestMessage ??= request;
                 return Task.FromResult(response);

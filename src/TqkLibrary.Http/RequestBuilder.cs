@@ -193,12 +193,38 @@ namespace TqkLibrary.Http
         public RequestBuilder WithJsonBody(object obj, Encoding encoding)
         {
             if (obj == null) throw new ArgumentNullException(nameof(obj));
-            string json = JsonConvert.SerializeObject(obj, _baseApi.DefaultJsonSerializerSettings);
-            this._baseApi._logger?.LogTrace($"{nameof(WithJsonBody)}: {{json}}",json);
-            this._httpContent = new StringContent(json, encoding, "application/json");
+            if (encoding == null) throw new ArgumentNullException(nameof(encoding));
+
+            HttpContent content;
+            if (encoding.CodePage == Encoding.UTF8.CodePage)
+            {
+                // Serialize straight to UTF-8 bytes: skips the intermediate string (2 bytes per char) and the
+                // copy StringContent makes of it. Still a byte array, so Content-Length is known (no chunked
+                // transfer) and the body can be resent on redirect.
+                MemoryStream buffer = new MemoryStream();
+                using (StreamWriter streamWriter = new StreamWriter(buffer, Utf8NoBom, 1024, leaveOpen: true))
+                using (JsonTextWriter jsonWriter = new JsonTextWriter(streamWriter))
+                {
+                    JsonSerializer serializer = JsonSerializer.CreateDefault(_baseApi.DefaultJsonSerializerSettings);
+                    jsonWriter.Formatting = serializer.Formatting;
+                    serializer.Serialize(jsonWriter, obj, null);
+                }
+                content = new ByteArrayContent(buffer.GetBuffer(), 0, (int)buffer.Length);
+                // Same header StringContent produces
+                content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = encoding.WebName };
+            }
+            else
+            {
+                content = new StringContent(JsonConvert.SerializeObject(obj, _baseApi.DefaultJsonSerializerSettings), encoding, "application/json");
+            }
+
+            // The body may hold credentials (login, password change, tokens): log its shape only, never its value
+            this._baseApi._logger?.LogTrace($"{nameof(WithJsonBody)}: {{type}}, {{length}} bytes", obj.GetType().FullName, content.Headers.ContentLength);
+            this._httpContent = content;
             this._httpContentDispose = true;
             return this;
         }
+        static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
 
         /// <summary>
         /// 
