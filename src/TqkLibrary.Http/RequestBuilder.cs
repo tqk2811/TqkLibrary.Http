@@ -24,7 +24,7 @@ namespace TqkLibrary.Http
         internal RequestBuilder(BaseApi baseApi)
         {
             this._baseApi = baseApi;
-            this._httpClient = baseApi._httpClient;
+            this._httpClient = baseApi.HttpClient;
         }
         HttpClient _httpClient { get; }
         HttpContent? _httpContent = null;
@@ -219,7 +219,7 @@ namespace TqkLibrary.Http
             }
 
             // The body may hold credentials (login, password change, tokens): log its shape only, never its value
-            this._baseApi._logger?.LogTrace($"{nameof(WithJsonBody)}: {{type}}, {{length}} bytes", obj.GetType().FullName, content.Headers.ContentLength);
+            this._baseApi.Logger?.LogTrace($"{nameof(WithJsonBody)}: {{type}}, {{length}} bytes", obj.GetType().FullName, content.Headers.ContentLength);
             this._httpContent = content;
             this._httpContentDispose = true;
             return this;
@@ -307,7 +307,7 @@ sec-ch-ua-form-factors:
 
                 foreach (var header in _headers)
                 {
-                    this._baseApi._logger?.LogTrace("Header: {key}: {value}", header.Key, IsSecretHeader(header.Key) ? "***" : header.Value);
+                    this._baseApi.Logger?.LogTrace("Header: {key}: {value}", header.Key, IsSecretHeader(header.Key) ? "***" : header.Value);
                     // Content-Type, Content-Length... belong to the content headers, not the request headers
                     if (!httpRequestMessage.Headers.TryAddWithoutValidation(header.Key, header.Value))
                     {
@@ -638,7 +638,7 @@ sec-ch-ua-form-factors:
         async Task<(string body, bool isTruncated)> ReadErrorBodyAsync(HttpResponseMessage rep, bool isStreaming, CancellationToken cancellationToken)
         {
             int maxBytes = _maxErrorBodyBytes ?? _baseApi.MaxErrorBodyBytes;
-            TimeSpan timeout = _baseApi._httpClient.Timeout;
+            TimeSpan timeout = _baseApi.HttpClient.Timeout;
             using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             if (isStreaming && timeout != Timeout.InfiniteTimeSpan)
                 deadline.CancelAfter(timeout);
@@ -690,7 +690,7 @@ sec-ch-ua-form-factors:
 
         async Task BufferBodyWithTimeoutAsync(HttpResponseMessage rep, CancellationToken cancellationToken)
         {
-            TimeSpan timeout = _baseApi._httpClient.Timeout;
+            TimeSpan timeout = _baseApi.HttpClient.Timeout;
             using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             if (timeout != Timeout.InfiniteTimeSpan)
                 deadline.CancelAfter(timeout);

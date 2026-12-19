@@ -20,7 +20,7 @@ namespace TestProject
             public StubApi(Func<HttpRequestMessage, HttpResponseMessage> respond) : base(new Handler(respond), true) { }
             public new RequestBuilder Build() => base.Build();
             public int MaxErrorBytes { set => MaxErrorBodyBytes = value; }
-            public TimeSpan Timeout { set => _httpClient.Timeout = value; }
+            public TimeSpan Timeout { set => HttpClient.Timeout = value; }
 
             class Handler : HttpMessageHandler
             {

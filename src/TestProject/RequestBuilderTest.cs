@@ -258,9 +258,9 @@ namespace TestProject
 
             public new RequestBuilder Build() => base.Build();
 
-            public TimeSpan Timeout { set => _httpClient.Timeout = value; }
+            public TimeSpan Timeout { set => HttpClient.Timeout = value; }
 
-            public Microsoft.Extensions.Logging.ILogger Logger { set => _logger = value; }
+            public new Microsoft.Extensions.Logging.ILogger? Logger { get => base.Logger; set => base.Logger = value; }
         }
 
         class StubHandler : HttpMessageHandler

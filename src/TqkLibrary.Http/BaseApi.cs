@@ -12,17 +12,20 @@ namespace TqkLibrary.Http
     /// </summary>
     public abstract class BaseApi : IDisposable
     {
-        internal protected ILogger? _logger;
+        /// <summary>
+        /// Logger of the requests built by this api (trace of headers and body shape; secrets are masked). Null logs nothing.
+        /// </summary>
+        protected internal ILogger? Logger { get; set; }
 
         /// <summary>
-        ///
+        /// The client every request of this api is sent through.
         /// </summary>
-        internal protected readonly HttpClient _httpClient;
+        protected internal HttpClient HttpClient { get; }
 
         /// <summary>
         /// Settings used to serialize request bodies and deserialize responses. Null uses <see cref="JsonConvert.DefaultSettings"/>.
         /// </summary>
-        internal protected JsonSerializerSettings? DefaultJsonSerializerSettings { get; set; }
+        public JsonSerializerSettings? DefaultJsonSerializerSettings { get; set; }
 
         /// <summary>
         /// HTTP version of every request built by this api. Null (default) keeps the <see cref="HttpRequestMessage"/>
@@ -38,14 +41,14 @@ namespace TqkLibrary.Http
         /// </para>
         /// Override per call with <c>RequestBuilder.WithVersion</c>.
         /// </summary>
-        internal protected Version? DefaultRequestVersion { get; set; }
+        public Version? DefaultRequestVersion { get; set; }
 #if NET5_0_OR_GREATER
 
         /// <summary>
         /// Version policy of every request built by this api. Null (default) keeps the <see cref="HttpRequestMessage"/>
         /// default (<see cref="HttpVersionPolicy.RequestVersionOrLower"/>). See <see cref="DefaultRequestVersion"/>.
         /// </summary>
-        internal protected HttpVersionPolicy? DefaultVersionPolicy { get; set; }
+        public HttpVersionPolicy? DefaultVersionPolicy { get; set; }
 #endif
 
         int _maxErrorBodyBytes = 64 * 1024;
@@ -55,7 +58,7 @@ namespace TqkLibrary.Http
         /// tells it was cut. Default 64 KiB. Override per call with <see cref="RequestBuilder.WithMaxErrorBodyBytes"/>.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException"></exception>
-        internal protected int MaxErrorBodyBytes
+        public int MaxErrorBodyBytes
         {
             get => _maxErrorBodyBytes;
             set => _maxErrorBodyBytes = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value));
@@ -69,7 +72,7 @@ namespace TqkLibrary.Http
         /// <exception cref="ArgumentNullException"></exception>
         protected BaseApi(HttpMessageHandler httpMessageHandler, bool disposeHandler = false)
         {
-            this._httpClient = new HttpClient(httpMessageHandler ?? throw new ArgumentNullException(nameof(httpMessageHandler)), disposeHandler);
+            this.HttpClient = new HttpClient(httpMessageHandler ?? throw new ArgumentNullException(nameof(httpMessageHandler)), disposeHandler);
             this._disposeHttpClient = true;
         }
 
@@ -92,7 +95,7 @@ namespace TqkLibrary.Http
         /// <exception cref="ArgumentNullException"></exception>
         protected BaseApi(HttpClient httpClient, bool disposeHttpClient)
         {
-            this._httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+            this.HttpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
             this._disposeHttpClient = disposeHttpClient;
         }
 
@@ -109,7 +112,7 @@ namespace TqkLibrary.Http
         protected virtual void Dispose(bool disposing)
         {
             if (disposing && _disposeHttpClient)
-                _httpClient.Dispose();
+                HttpClient.Dispose();
         }
 
 
@@ -133,6 +136,8 @@ namespace TqkLibrary.Http
         /// thread-safe and <see cref="HttpClient"/> reads the default headers while sending, so refreshing the
         /// token during parallel calls would race with them. The token is attached per request instead.
         /// </para>
+        /// For tokens that expire, a <see cref="DelegatingHandler"/> (with <c>IHttpClientFactory</c>) that
+        /// refreshes and attaches the token is the recommended path; this method stays for simple cases.
         /// </summary>
         /// <param name="token"></param>
         public virtual void SetBearerToken(string? token)
@@ -142,10 +147,27 @@ namespace TqkLibrary.Http
                 : new AuthenticationHeaderValue("Bearer", token);
         }
 
+        /// <summary>
+        /// Called with every request right before it is sent (after headers, body and bearer token are set).
+        /// <para>
+        /// Kept for simple per-api tweaks. For cross-cutting concerns (auth refresh, retry, logging, metrics)
+        /// a <see cref="DelegatingHandler"/> in the handler chain, registered through <c>IHttpClientFactory</c>,
+        /// is the recommended path: it also covers requests sent without this api.
+        /// </para>
+        /// </summary>
+        /// <param name="httpRequestMessage"></param>
+        /// <returns></returns>
         protected internal virtual Task OnBeforeRequestAsync(HttpRequestMessage httpRequestMessage)
         {
             return Task.CompletedTask;
         }
+        /// <summary>
+        /// Called with every response right after it arrives, before the status is checked or the body read.
+        /// If it throws, the response is disposed. See <see cref="OnBeforeRequestAsync"/>: a
+        /// <see cref="DelegatingHandler"/> is the recommended path for cross-cutting concerns.
+        /// </summary>
+        /// <param name="httpResponseMessage"></param>
+        /// <returns></returns>
         protected internal virtual Task OnAfterRequestAsync(HttpResponseMessage httpResponseMessage)
         {
             return Task.CompletedTask;
