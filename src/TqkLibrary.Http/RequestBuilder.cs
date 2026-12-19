@@ -526,8 +526,7 @@ sec-ch-ua-form-factors:
 
                 // Decoded with the same charset fallback as the deserializer: ReadAsStringAsync throws a raw
                 // InvalidOperationException on an unknown charset, losing the deserialize error
-                byte[] bytes = await rep.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
-                string rawBody = DecodeBody(bytes, bytes.Length, rep.Content, false);
+                string rawBody = await ReadBodyAsStringAsync(rep, cancellationToken).ConfigureAwait(false);
                 throw CreateApiException<TException>(rep, rawBody, deserializeError, false);
             }
             finally
@@ -536,13 +535,18 @@ sec-ch-ua-form-factors:
             }
         }
 
-        static Task<string> ReadBodyAsStringAsync(HttpResponseMessage rep, CancellationToken cancellationToken)
+        /// <summary>
+        /// Same charset fallback as the deserializer (see <see cref="GetBodyEncoding"/>): ReadAsStringAsync throws a
+        /// raw InvalidOperationException on an unknown charset.
+        /// </summary>
+        static async Task<string> ReadBodyAsStringAsync(HttpResponseMessage rep, CancellationToken cancellationToken)
         {
 #if NETFRAMEWORK || NETSTANDARD
-            return rep.Content.ReadAsStringAsync();
+            byte[] bytes = await rep.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
 #else
-            return rep.Content.ReadAsStringAsync(cancellationToken);
+            byte[] bytes = await rep.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
 #endif
+            return DecodeBody(bytes, bytes.Length, rep.Content, false);
         }
 
         static Task<Stream> ReadBodyAsStreamAsync(HttpResponseMessage rep, CancellationToken cancellationToken)

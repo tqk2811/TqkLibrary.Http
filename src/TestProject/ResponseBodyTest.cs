@@ -104,6 +104,33 @@ namespace TestProject
         }
 
         [TestMethod]
+        public async Task Execute_StringWithUnknownCharset_DecodesWithUtf8Fallback()
+        {
+            const string body = "Tiếng Việt";
+            using StubApi api = new StubApi(_ =>
+            {
+                ByteArrayContent content = new ByteArrayContent(Encoding.UTF8.GetBytes(body));
+                content.Headers.TryAddWithoutValidation("Content-Type", "text/plain; charset=no-such-charset");
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+            });
+
+            string result = await api.Build().WithUrlGet("http://localhost/x").ExecuteAsync<string>();
+
+            Assert.AreEqual(body, result);
+        }
+
+        [TestMethod]
+        public async Task Execute_StringWithBom_UsesBomEncoding()
+        {
+            const string body = "Tiếng Việt";
+            using StubApi api = new StubApi(_ => Response(HttpStatusCode.OK, body, Encoding.Unicode, "text/plain"));
+
+            string result = await api.Build().WithUrlGet("http://localhost/x").ExecuteAsync<string>();
+
+            Assert.AreEqual(body, result);
+        }
+
+        [TestMethod]
         public async Task Execute_ErrorBodyCutInsideMultiByteChar_DropsPartialChar()
         {
             // "é" is 2 bytes in UTF-8: a 3 byte cap ends in the middle of the second one
