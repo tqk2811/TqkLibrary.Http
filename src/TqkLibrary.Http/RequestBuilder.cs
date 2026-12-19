@@ -489,7 +489,7 @@ sec-ch-ua-form-factors:
         {
             /// <summary>Body buffered (under HttpClient.Timeout) before it is read; response disposed after.</summary>
             Buffered,
-            /// <summary>Body not read; response disposed.</summary>
+            /// <summary>ResponseHeadersRead, success body not read; response disposed.</summary>
             NoBody,
             /// <summary>ResponseHeadersRead; the result owns the response.</summary>
             Stream,
@@ -498,7 +498,8 @@ sec-ch-ua-form-factors:
         async Task<T> ExecuteCoreAsync<T, TError>(Func<HttpResponseMessage, CancellationToken, Task<T>> readBody, ResponseMode mode, CancellationToken cancellationToken)
         {
             // Handing the stream to the caller requires ResponseHeadersRead: do not buffer it first.
-            HttpCompletionOption completionOption = mode == ResponseMode.Stream
+            // NoBody never reads a success body: do not buffer it either (the error body is still read up to the cap).
+            HttpCompletionOption completionOption = mode == ResponseMode.Stream || mode == ResponseMode.NoBody
                 ? HttpCompletionOption.ResponseHeadersRead
                 : _completionOption;
             bool isStreaming = completionOption == HttpCompletionOption.ResponseHeadersRead;

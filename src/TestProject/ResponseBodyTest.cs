@@ -214,6 +214,20 @@ namespace TestProject
         }
 
         [TestMethod]
+        public async Task Execute_NoBodyWithEndlessSuccessBody_DoesNotReadBody()
+        {
+            EndlessStream source = new EndlessStream();
+            using StubApi api = new StubApi(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(source) });
+            api.Timeout = TimeSpan.FromSeconds(5);
+
+            Task call = api.Build().Get("http://localhost/x").ExecuteAsync();
+
+            Assert.AreSame(call, await Task.WhenAny(call, Task.Delay(10_000)), "the body of a no-body call must not be read");
+            await call;
+            Assert.IsTrue(source.ReadBytes < 64 * 1024, $"read {source.ReadBytes} bytes");
+        }
+
+        [TestMethod]
         public async Task ExecuteJson_ValueTypes_AreDeserialized()
         {
             Guid id = Guid.NewGuid();
