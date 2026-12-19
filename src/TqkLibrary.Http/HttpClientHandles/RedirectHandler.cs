@@ -26,6 +26,18 @@ namespace TqkLibrary.Http.HttpClientHandles
         ///
         /// </summary>
         public int MaxRedirectCount { get; set; } = 50;
+
+        /// <summary>
+        /// 307/308 (and 301/302 for methods other than POST) send the request body again. A body whose length
+        /// is unknown (e.g. <see cref="StreamContent"/> over a non-seekable stream) can be read only once, so
+        /// when this is true (default) such a body is buffered in memory before the first send. Bodies with a
+        /// known length (byte array, string, form, seekable stream) are never buffered: they can be re-read.
+        /// <para>
+        /// Set false for large uploads of unknown length that must not be held in memory; a redirect that
+        /// needs to resend such a body is then not followed and the 3xx response is returned.
+        /// </para>
+        /// </summary>
+        public bool BufferUnknownLengthContent { get; set; } = true;
         /// <summary>
         ///
         /// </summary>
@@ -35,6 +47,13 @@ namespace TqkLibrary.Http.HttpClientHandles
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var currentRequest = request;
+            // Must be decided before the first send: afterwards a forward-only body is already consumed
+            bool canResendContent = request.Content is null || request.Content.Headers.ContentLength is not null;
+            if (!canResendContent && MaxRedirectCount > 0 && BufferUnknownLengthContent)
+            {
+                await request.Content!.LoadIntoBufferAsync().ConfigureAwait(false);
+                canResendContent = true;
+            }
             var response = await base.SendAsync(currentRequest, cancellationToken).ConfigureAwait(false);
             int redirectCount = 0;
             while (true)
@@ -78,6 +97,9 @@ namespace TqkLibrary.Http.HttpClientHandles
 
                 redirectCount++;
                 if (redirectCount > MaxRedirectCount)
+                    return response;
+
+                if (keepMethod && currentRequest.Content != null && !canResendContent)
                     return response;
 
                 HttpRequestMessage nextRequest = new HttpRequestMessage(keepMethod ? currentRequest.Method : HttpMethod.Get, nextUri);

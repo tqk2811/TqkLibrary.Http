@@ -1,12 +1,5 @@
 # Backlog TqkLibrary.Http
 
-### [Vừa] `RedirectHandler` gửi lại cùng `HttpContent` cho 307/308, hỏng với body dạng stream
-
-- Vấn đề: với 307/308 (và 301/302 không phải POST), body của hop trước được gán thẳng cho request mới. `StreamContent` trên stream không tua lại được chỉ đọc được một lần, hop sau gửi body rỗng hoặc ném lỗi.
-- Vị trí: `src/TqkLibrary.Http/HttpClientHandles/RedirectHandler.cs:85`
-- Vì sao: redirect giữ method là đường dùng thật (upload qua 307). Cần buffer content (`LoadIntoBufferAsync`) trước lần gửi đầu, hoặc dừng redirect khi content không tua được.
-- Ngày ghi: 2026-11-30
-
 ### [Thấp] `SynchronizationRequestHandler` chỉ tuần tự hoá tới lúc nhận header
 
 - Vấn đề: semaphore được nhả ngay khi `SendAsync` trả về; với `ResponseHeadersRead` (vd `ExecuteAsync<Stream>`) phần body vẫn đang tải song song với request kế tiếp.
