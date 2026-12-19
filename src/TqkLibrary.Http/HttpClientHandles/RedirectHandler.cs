@@ -39,6 +39,29 @@ namespace TqkLibrary.Http.HttpClientHandles
         /// </summary>
         public bool BufferUnknownLengthContent { get; set; } = true;
         /// <summary>
+        /// LoadIntoBufferAsync has no token overload on older targets: race it against the token. On cancel the
+        /// content is disposed, because part of its forward-only source may already be consumed and sending
+        /// it later would silently upload a truncated body.
+        /// </summary>
+        static async Task BufferContentAsync(HttpContent content, CancellationToken cancellationToken)
+        {
+            Task load = content.LoadIntoBufferAsync();
+            if (cancellationToken.CanBeCanceled)
+            {
+                using CancellationTokenSource release = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                Task canceled = Task.Delay(Timeout.Infinite, release.Token);
+                if (await Task.WhenAny(load, canceled).ConfigureAwait(false) != load)
+                {
+                    content.Dispose();
+                    _ = load.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
+                    // Same exception type HttpClient throws for a canceled request
+                    throw new TaskCanceledException(Task.FromCanceled(cancellationToken));
+                }
+                release.Cancel();// release the Task.Delay registration
+            }
+            await load.ConfigureAwait(false);
+        }
+        /// <summary>
         ///
         /// </summary>
         /// <param name="request"></param>
@@ -51,7 +74,7 @@ namespace TqkLibrary.Http.HttpClientHandles
             bool canResendContent = request.Content is null || request.Content.Headers.ContentLength is not null;
             if (!canResendContent && MaxRedirectCount > 0 && BufferUnknownLengthContent)
             {
-                await request.Content!.LoadIntoBufferAsync().ConfigureAwait(false);
+                await BufferContentAsync(request.Content!, cancellationToken).ConfigureAwait(false);
                 canResendContent = true;
             }
             var response = await base.SendAsync(currentRequest, cancellationToken).ConfigureAwait(false);

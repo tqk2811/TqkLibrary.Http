@@ -106,5 +106,33 @@ namespace TestProject
             Assert.AreEqual(expectAuthorization, second.Headers.Authorization is not null);
             Assert.AreEqual("1", second.Headers.GetValues("X-Custom").Single(), "other headers must still be copied");
         }
+
+        /// <summary>Body of unknown length whose source never finishes, like a stalled upload pipe.</summary>
+        class HangingContent : HttpContent
+        {
+            protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context)
+                => new TaskCompletionSource<bool>().Task;
+            protected override bool TryComputeLength(out long length)
+            {
+                length = 0;
+                return false;
+            }
+        }
+
+        [TestMethod]
+        public async Task Redirect_BufferingUnknownLengthContent_HonorsCancellation()
+        {
+            using StubHandler inner = new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));
+            using HttpClient client = new HttpClient(new RedirectHandler(inner), false);
+            HangingContent content = new HangingContent();
+            using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+
+            Task<HttpResponseMessage> send = client.PostAsync("http://localhost/start", content, cts.Token);
+            Task finished = await Task.WhenAny(send, Task.Delay(TimeSpan.FromSeconds(10)));
+
+            Assert.AreSame(send, finished, "buffering the body must stop when the token is canceled");
+            await Assert.ThrowsExceptionAsync<TaskCanceledException>(() => send);
+            Assert.AreEqual(0, inner.Requests.Count, "a half-buffered body must not be sent");
+        }
     }
 }
