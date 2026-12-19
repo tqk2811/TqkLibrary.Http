@@ -128,6 +128,8 @@ namespace TqkLibrary.Http
         /// the first value set here replaces the one the content already carries (e.g. the Content-Type of a
         /// <see cref="StringContent"/>), and setting one without a body throws when the request is sent.
         /// <para>Values are not validated. Authorization, Proxy-Authorization and Cookie are masked in the trace log.</para>
+        /// <para>Content headers are written into the <see cref="HttpContent"/> itself, even one passed with
+        /// <c>WithBody(content, dispose: false)</c>: the caller's content keeps those headers after the request.</para>
         /// </summary>
         /// <param name="name"></param>
         /// <param name="value"></param>
