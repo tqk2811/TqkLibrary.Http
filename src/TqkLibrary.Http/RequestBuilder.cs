@@ -29,7 +29,8 @@ namespace TqkLibrary.Http
         HttpContent? _httpContent = null;
         bool _httpContentDispose = true;
 
-        Dictionary<string, string> _headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // In insertion order; a name may repeat (one entry per value)
+        readonly List<KeyValuePair<string, string>> _headers = new List<KeyValuePair<string, string>>();
         HttpMethod? _method = null;
         Uri? _uri = null;
         Uri? _resolvedUri = null;
@@ -122,18 +123,68 @@ namespace TqkLibrary.Http
         }
 
         /// <summary>
-        /// 
+        /// Adds a value to the header <paramref name="name"/>; calling it again with the same name adds another value
+        /// (use <see cref="SetHeader"/> to replace). Content headers (Content-Type, Content-Language...) go to the body:
+        /// the first value set here replaces the one the content already carries (e.g. the Content-Type of a
+        /// <see cref="StringContent"/>), and setting one without a body throws when the request is sent.
+        /// <para>Values are not validated. Authorization, Proxy-Authorization and Cookie are masked in the trace log.</para>
         /// </summary>
-        /// <param name="key"></param>
+        /// <param name="name"></param>
         /// <param name="value"></param>
         /// <returns></returns>
-        public RequestBuilder WithHeader(string key, string value)
+        /// <exception cref="ArgumentNullException"></exception>
+        public RequestBuilder WithHeader(string name, string value)
         {
-            if (string.IsNullOrEmpty(key)) throw new ArgumentNullException(nameof(key));
+            if (string.IsNullOrEmpty(name)) throw new ArgumentNullException(nameof(name));
             if (value is null) throw new ArgumentNullException(nameof(value));
-            _headers[key] = value;
+            _headers.Add(new KeyValuePair<string, string>(name, value));
             return this;
         }
+
+        /// <summary>
+        /// Adds several values to the header <paramref name="name"/>. See <see cref="WithHeader(string, string)"/>.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"></exception>
+        public RequestBuilder WithHeader(string name, IEnumerable<string> values)
+        {
+            if (string.IsNullOrEmpty(name)) throw new ArgumentNullException(nameof(name));
+            if (values is null) throw new ArgumentNullException(nameof(values));
+            foreach (string value in values)
+                WithHeader(name, value);
+            return this;
+        }
+
+        /// <summary>
+        /// Adds every header of <paramref name="headers"/>. See <see cref="WithHeader(string, string)"/>.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"></exception>
+        public RequestBuilder WithHeaders(IEnumerable<KeyValuePair<string, string>> headers)
+        {
+            if (headers is null) throw new ArgumentNullException(nameof(headers));
+            foreach (KeyValuePair<string, string> header in headers)
+                WithHeader(header.Key, header.Value);
+            return this;
+        }
+
+        /// <summary>
+        /// Sets the header <paramref name="name"/> to <paramref name="value"/>, dropping the values added earlier on
+        /// this builder under that name (case-insensitive). See <see cref="WithHeader(string, string)"/>.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"></exception>
+        public RequestBuilder SetHeader(string name, string value)
+        {
+            if (string.IsNullOrEmpty(name)) throw new ArgumentNullException(nameof(name));
+            if (value is null) throw new ArgumentNullException(nameof(value));
+            _headers.RemoveAll(x => string.Equals(x.Key, name, StringComparison.OrdinalIgnoreCase));
+            return WithHeader(name, value);
+        }
+
+        /// <summary>
+        /// Reads headers copied from the Chrome DevTools "Request Headers" view (name line ending with ':', then the
+        /// value line) and sets each with <see cref="SetHeader"/>.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"></exception>
+        /// <exception cref="InvalidOperationException"></exception>
         public RequestBuilder ParseHeadersFromChrome(string headers)
         {
             if (string.IsNullOrEmpty(headers)) throw new ArgumentNullException(nameof(headers));
@@ -158,7 +209,7 @@ sec-ch-ua-form-factors:
                 if (string.IsNullOrWhiteSpace(data))
                     throw new InvalidOperationException($"invalid data format");
 
-                _headers[header!] = data!;
+                SetHeader(header!, data!);
             }
             return this;
         }
@@ -201,17 +252,23 @@ sec-ch-ua-form-factors:
                 if (_httpContent != null)
                     httpRequestMessage.Content = _httpContent;
 
-                foreach (var header in _headers)
+                // Content headers already replaced once: the following values of the same name are added
+                HashSet<string>? replacedContentHeaders = null;
+                foreach (KeyValuePair<string, string> header in _headers)
                 {
                     this._baseApi.Logger?.LogTrace("Header: {key}: {value}", header.Key, IsSecretHeader(header.Key) ? "***" : header.Value);
+                    if (httpRequestMessage.Headers.TryAddWithoutValidation(header.Key, header.Value))
+                        continue;
+
                     // Content-Type, Content-Length... belong to the content headers, not the request headers
-                    if (!httpRequestMessage.Headers.TryAddWithoutValidation(header.Key, header.Value))
-                    {
-                        // Content-Type is usually already set by StringContent: replace it instead of adding a second value
-                        httpRequestMessage.Content?.Headers.Remove(header.Key);
-                        if (httpRequestMessage.Content is null || !httpRequestMessage.Content.Headers.TryAddWithoutValidation(header.Key, header.Value))
-                            throw new InvalidOperationException($"Cannot add header '{header.Key}' to the request.");
-                    }
+                    if (httpRequestMessage.Content is null)
+                        throw new InvalidOperationException($"Cannot add header '{header.Key}' to the request: it is a content header and the request has no body.");
+                    replacedContentHeaders ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    // Content-Type is usually already set by StringContent: replace it instead of adding a second value
+                    if (replacedContentHeaders.Add(header.Key))
+                        httpRequestMessage.Content.Headers.Remove(header.Key);
+                    if (!httpRequestMessage.Content.Headers.TryAddWithoutValidation(header.Key, header.Value))
+                        throw new InvalidOperationException($"Cannot add header '{header.Key}' to the request.");
                 }
 
                 if (httpRequestMessage.Headers.Accept.Count == 0 && _httpClient.DefaultRequestHeaders.Accept.Count == 0)

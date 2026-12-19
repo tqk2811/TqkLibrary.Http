@@ -21,7 +21,7 @@ namespace TestProject
         }
 
         [TestMethod]
-        public async Task WithHeader_ContentTypeAndDuplicateKey_DoNotThrow()
+        public async Task WithHeader_SameName_AddsEveryValue()
         {
             using StubHandler handler = new StubHandler(_ => Ok());
             using StubApi api = new StubApi(handler);
@@ -29,11 +29,55 @@ namespace TestProject
             await api.Build()
                 .Post("http://localhost/x").WithBody(new StringContent("body"))
                 .WithHeader("X-A", "1")
-                .WithHeader("X-A", "2")
+                .WithHeader("x-a", "2")
                 .WithHeader("Content-Language", "vi")
+                .WithHeader("Content-Language", new[] { "en" })
                 .ExecuteStringAsync();
 
-            Assert.AreEqual("2", handler.Requests[0].Headers.GetValues("X-A").Single());
+            CollectionAssert.AreEqual(new[] { "1", "2" }, handler.Requests[0].Headers.GetValues("X-A").ToArray());
+            CollectionAssert.AreEqual(new[] { "vi", "en" }, handler.Requests[0].Content!.Headers.GetValues("Content-Language").ToArray());
+        }
+
+        [TestMethod]
+        public async Task SetHeader_ReplacesEarlierValues()
+        {
+            using StubHandler handler = new StubHandler(_ => Ok());
+            using StubApi api = new StubApi(handler);
+
+            await api.Build()
+                .Get("http://localhost/x")
+                .WithHeaders(new[] { new KeyValuePair<string, string>("X-A", "1"), new KeyValuePair<string, string>("X-A", "2") })
+                .SetHeader("x-a", "3")
+                .ExecuteStringAsync();
+
+            Assert.AreEqual("3", handler.Requests[0].Headers.GetValues("X-A").Single());
+        }
+
+        [TestMethod]
+        public async Task ParseHeadersFromChrome_SetsEachHeader()
+        {
+            using StubHandler handler = new StubHandler(_ => Ok());
+            using StubApi api = new StubApi(handler);
+
+            await api.Build()
+                .Get("http://localhost/x")
+                .WithHeader("sec-ch-ua-arch", "\"arm\"")
+                .ParseHeadersFromChrome("sec-ch-ua-arch:\n\"x86\"\nsec-ch-ua-bitness:\n\"64\"\n")
+                .ExecuteStringAsync();
+
+            Assert.AreEqual("\"x86\"", handler.Requests[0].Headers.GetValues("sec-ch-ua-arch").Single());
+            Assert.AreEqual("\"64\"", handler.Requests[0].Headers.GetValues("sec-ch-ua-bitness").Single());
+        }
+
+        [TestMethod]
+        public async Task WithHeader_ContentHeaderWithoutBody_Throws()
+        {
+            using StubHandler handler = new StubHandler(_ => Ok());
+            using StubApi api = new StubApi(handler);
+
+            await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+                () => api.Build().Get("http://localhost/x").WithHeader("Content-Type", "text/plain").ExecuteStringAsync());
+            Assert.AreEqual(0, handler.Requests.Count);
         }
 
         [TestMethod]
