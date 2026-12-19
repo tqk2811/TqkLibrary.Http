@@ -1,7 +1,11 @@
 # Migrating to TqkLibrary.Http 3.0
 
-3.0 is a breaking release. Every change below is a compile error in old code, except the header
-behavior (see [Headers](#headers)), so the compiler lists what to update.
+3.0 is a breaking release. Every change below is a compile error in old code, except two that still
+compile and change behavior silently, so search for them by hand:
+
+- the header behavior (see [Headers](#headers));
+- `await b.ExecuteAsync<T>();` with the result discarded: `T` is now the **error** body type and the success
+  body is not read, for any `T` (`MyDto`, `string`, `byte[]`...). See the notes under [Calls](#calls).
 
 ## Calls
 
