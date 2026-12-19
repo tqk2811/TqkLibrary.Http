@@ -294,6 +294,11 @@ sec-ch-ua-form-factors:
             _resolvedUri = uri;
 
             using HttpRequestMessage httpRequestMessage = new HttpRequestMessage(_method, uri);
+            Version? version = _version ?? _baseApi.DefaultRequestVersion;
+            if (version is not null) httpRequestMessage.Version = version;
+#if NET5_0_OR_GREATER
+            httpRequestMessage.VersionPolicy = _versionPolicy ?? _baseApi.DefaultVersionPolicy;
+#endif
             try
             {
                 if (_httpContent != null)
@@ -374,6 +379,37 @@ sec-ch-ua-form-factors:
         // and no timeout protected the body read afterwards -> a half-open connection (a proxy or the network
         // dying midway) made a tokenless ReadAsStringAsync() hang forever.
         // Streaming (large downloads, partial reads) is opt-in through WithCompletionOption.
+        Version? _version;
+        /// <summary>
+        /// HTTP version of this request, overriding <see cref="BaseApi.DefaultRequestVersion"/>.
+        /// </summary>
+        /// <param name="version"></param>
+        /// <returns></returns>
+        /// <exception cref="ArgumentNullException"></exception>
+        public RequestBuilder WithVersion(Version version)
+        {
+            _version = version ?? throw new ArgumentNullException(nameof(version));
+            return this;
+        }
+#if NET5_0_OR_GREATER
+        HttpVersionPolicy? _versionPolicy;
+        /// <summary>
+        /// HTTP version and version policy of this request, overriding <see cref="BaseApi.DefaultRequestVersion"/>
+        /// and <see cref="BaseApi.DefaultVersionPolicy"/>. h2c (HTTP/2 over cleartext http) needs
+        /// <see cref="HttpVersionPolicy.RequestVersionExact"/>.
+        /// </summary>
+        /// <param name="version"></param>
+        /// <param name="versionPolicy"></param>
+        /// <returns></returns>
+        /// <exception cref="ArgumentNullException"></exception>
+        public RequestBuilder WithVersion(Version version, HttpVersionPolicy versionPolicy)
+        {
+            _version = version ?? throw new ArgumentNullException(nameof(version));
+            _versionPolicy = versionPolicy;
+            return this;
+        }
+#endif
+
         int? _maxErrorBodyBytes;
         /// <summary>
         /// Overrides <see cref="BaseApi.MaxErrorBodyBytes"/> for this call.
@@ -546,7 +582,7 @@ sec-ch-ua-form-factors:
         }
 
         /// <summary>
-        /// Reads at most <see cref="MaxErrorBodyBytes"/> bytes of an error body. With ResponseHeadersRead the read
+        /// Reads at most <see cref="BaseApi.MaxErrorBodyBytes"/> bytes of an error body. With ResponseHeadersRead the read
         /// is bounded by HttpClient.Timeout, like the rest of the body.
         /// </summary>
         async Task<(string body, bool isTruncated)> ReadErrorBodyAsync(HttpResponseMessage rep, bool isStreaming, CancellationToken cancellationToken)

@@ -24,6 +24,36 @@ namespace TqkLibrary.Http
         /// </summary>
         internal protected JsonSerializerSettings? DefaultJsonSerializerSettings { get; set; }
 
+#if NET5_0_OR_GREATER
+        /// <summary>
+        /// HTTP version of every request built by this api. Null keeps the <see cref="HttpRequestMessage"/>
+        /// default (1.1). Default 2.0: with <see cref="DefaultVersionPolicy"/> = <see cref="HttpVersionPolicy.RequestVersionOrLower"/>
+        /// HTTPS negotiates HTTP/2 through ALPN and falls back to 1.1, plain http stays on 1.1.
+        /// <para>
+        /// h2c (HTTP/2 over cleartext http) needs <see cref="HttpVersionPolicy.RequestVersionExact"/> (or
+        /// RequestVersionOrHigher with prior knowledge). With HTTP/2 every request to a host shares one
+        /// connection; set <c>SocketsHttpHandler.EnableMultipleHttp2Connections = true</c> on the handler so
+        /// heavy parallel use is not limited by the server's concurrent stream limit.
+        /// </para>
+        /// Override per call with <see cref="RequestBuilder.WithVersion(Version, HttpVersionPolicy)"/>.
+        /// </summary>
+        internal protected Version? DefaultRequestVersion { get; set; } = new Version(2, 0);
+
+        /// <summary>
+        /// Version policy of every request built by this api. Default <see cref="HttpVersionPolicy.RequestVersionOrLower"/>.
+        /// See <see cref="DefaultRequestVersion"/>.
+        /// </summary>
+        internal protected HttpVersionPolicy DefaultVersionPolicy { get; set; } = HttpVersionPolicy.RequestVersionOrLower;
+#else
+        /// <summary>
+        /// HTTP version of every request built by this api. Null (default on this target) keeps the
+        /// <see cref="HttpRequestMessage"/> default (1.1): .NET Framework's handler rejects 2.0 and this target
+        /// has no version policy to fall back with. Set 2.0 only when the runtime handler supports it.
+        /// Override per call with <see cref="RequestBuilder.WithVersion(Version)"/>.
+        /// </summary>
+        internal protected Version? DefaultRequestVersion { get; set; }
+#endif
+
         int _maxErrorBodyBytes = 64 * 1024;
         /// <summary>
         /// Most bytes of a non-success response body read into <see cref="Exceptions.ApiException.RawBody"/>
