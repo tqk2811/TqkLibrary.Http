@@ -77,11 +77,56 @@ namespace TestProject
             CaptureHandler handler = new CaptureHandler();
             using CaptureApi api = new CaptureApi(handler);
 
-            await api.Build().WithUrlGet("api/x").ExecuteStringAsync();
+            await api.Build().Get("api/x").ExecuteStringAsync();
 
             Assert.IsNotNull(handler.Request);
             Assert.IsTrue(string.IsNullOrEmpty(handler.Request!.Headers.Host) || handler.Request.Headers.Host == "localhost:5001");
             Assert.AreEqual(new Uri("http://localhost:5001/api/x"), handler.Request.RequestUri);
+        }
+
+        [DataTestMethod]
+        [DataRow("GET")]
+        [DataRow("POST")]
+        [DataRow("PUT")]
+        [DataRow("PATCH")]
+        [DataRow("DELETE")]
+        public async Task VerbHelpers_SetMethodAndUrl(string method)
+        {
+            CaptureHandler handler = new CaptureHandler();
+            using CaptureApi api = new CaptureApi(handler);
+            RequestBuilder builder = api.Build();
+            Uri url = new Uri("http://localhost:5001/api/y?a=1");
+
+            builder = method switch
+            {
+                "GET" => builder.Get(url),
+                "POST" => builder.Post(url),
+                "PUT" => builder.Put(url),
+                "PATCH" => builder.Patch(url),
+                _ => builder.Delete(url),
+            };
+            await builder.ExecuteAsync();
+
+            Assert.AreEqual(method, handler.Request!.Method.Method);
+            Assert.AreEqual(url, handler.Request.RequestUri);
+        }
+
+        [TestMethod]
+        public async Task WithUrl_UrlBuilderWithParams_IsSent()
+        {
+            CaptureHandler handler = new CaptureHandler();
+            using CaptureApi api = new CaptureApi(handler);
+
+            await api.Build().WithUrl(HttpMethod.Head, new UrlBuilder("api", "z").WithParam("q", 2)).ExecuteAsync();
+
+            Assert.AreEqual(HttpMethod.Head, handler.Request!.Method);
+            Assert.AreEqual(new Uri("http://localhost:5001/api/z?q=2"), handler.Request.RequestUri);
+        }
+
+        [TestMethod]
+        public void ImplicitConversion_NullString_Throws()
+        {
+            Assert.ThrowsException<ArgumentNullException>(() => { UrlBuilder _ = (string)null!; });
         }
 
         class CaptureApi : BaseApi

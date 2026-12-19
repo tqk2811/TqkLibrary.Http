@@ -228,5 +228,20 @@ namespace TqkLibrary.Http
         /// <param name="builder"></param>
         public static explicit operator Uri(UrlBuilder builder) => new Uri(builder.ToString(), UriKind.RelativeOrAbsolute);
 
+        /// <summary>
+        /// Lets a plain url be passed wherever a <see cref="UrlBuilder"/> is expected (e.g. <c>Get("https://...")</c>).
+        /// </summary>
+        /// <param name="url"></param>
+        /// <exception cref="ArgumentNullException"></exception>
+        public static implicit operator UrlBuilder(string url) => new UrlBuilder(url);
+
+        /// <summary>
+        /// Lets a <see cref="Uri"/> be passed wherever a <see cref="UrlBuilder"/> is expected.
+        /// </summary>
+        /// <param name="uri"></param>
+        /// <exception cref="ArgumentNullException"></exception>
+        public static implicit operator UrlBuilder(Uri uri)
+            => new UrlBuilder((uri ?? throw new ArgumentNullException(nameof(uri))).OriginalString);
+
     }
 }

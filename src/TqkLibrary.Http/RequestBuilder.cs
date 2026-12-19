@@ -35,128 +35,46 @@ namespace TqkLibrary.Http
         Uri? _resolvedUri = null;
 
         /// <summary>
-        /// 
+        /// Sets the method and the url of the request. A relative url is resolved against <see cref="HttpClient.BaseAddress"/>.
+        /// A <see cref="string"/> or a <see cref="Uri"/> converts implicitly to <see cref="UrlBuilder"/>.
         /// </summary>
-        /// <param name="uri"></param>
         /// <param name="method"></param>
+        /// <param name="url"></param>
         /// <returns></returns>
-        public RequestBuilder WithUrl(UrlBuilder uri, HttpMethod method)
+        /// <exception cref="ArgumentNullException"></exception>
+        public RequestBuilder WithUrl(HttpMethod method, UrlBuilder url)
         {
-            return WithUrl((Uri)uri, method);
-        }
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="uri"></param>
-        /// <returns></returns>
-        public RequestBuilder WithUrlGet(UrlBuilder uri)
-        {
-            return WithUrl((Uri)uri, HttpMethod.Get);
-        }
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="uri"></param>
-        /// <returns></returns>
-        public RequestBuilder WithUrlGet(string uri)
-        {
-            return WithUrl(new Uri(uri, UriKind.RelativeOrAbsolute), HttpMethod.Get);
-        }
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="uri"></param>
-        /// <returns></returns>
-        public RequestBuilder WithUrlGet(Uri uri)
-        {
-            return WithUrl(uri, HttpMethod.Get);
-        }
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="uri"></param>
-        /// <param name="method"></param>
-        /// <returns></returns>
-        public RequestBuilder WithUrl(string uri, HttpMethod method)
-        {
-            return WithUrl(new Uri(uri, UriKind.RelativeOrAbsolute), method);
+            if (url is null) throw new ArgumentNullException(nameof(url));
+            this._method = method ?? throw new ArgumentNullException(nameof(method));
+            this._uri = (Uri)url;
+            return this;
         }
 
         /// <summary>
-        /// 
+        /// <see cref="WithUrl"/> with <see cref="HttpMethod.Get"/>.
         /// </summary>
-        /// <param name="uri"></param>
-        /// <param name="method"></param>
-        /// <returns></returns>
-        public RequestBuilder WithUrl(Uri uri, HttpMethod method)
-        {
-            this._uri = uri ?? throw new ArgumentNullException(nameof(uri));
-            this._method = method ?? throw new ArgumentNullException(nameof(method));
-            return this;
-        }
+        public RequestBuilder Get(UrlBuilder url) => WithUrl(HttpMethod.Get, url);
+
         /// <summary>
-        /// 
+        /// <see cref="WithUrl"/> with <see cref="HttpMethod.Post"/>. Set the body with <see cref="WithJsonBody(object)"/> or <see cref="WithBody"/>.
         /// </summary>
-        /// <param name="uri"></param>
-        /// <param name="httpContent"></param>
-        /// <param name="dispose"></param>
-        /// <returns></returns>
-        public RequestBuilder WithUrlPost(string uri, HttpContent httpContent, bool dispose = true)
-        {
-            return WithUrl(new Uri(uri, UriKind.RelativeOrAbsolute), HttpMethod.Post).WithBody(httpContent, dispose);
-        }
+        public RequestBuilder Post(UrlBuilder url) => WithUrl(HttpMethod.Post, url);
+
         /// <summary>
-        /// 
+        /// <see cref="WithUrl"/> with <see cref="HttpMethod.Put"/>.
         /// </summary>
-        /// <param name="uri"></param>
-        /// <param name="httpContent"></param>
-        /// <param name="dispose"></param>
-        /// <returns></returns>
-        public RequestBuilder WithUrlPost(Uri uri, HttpContent httpContent, bool dispose = true)
-        {
-            return WithUrl(uri, HttpMethod.Post).WithBody(httpContent, dispose);
-        }
+        public RequestBuilder Put(UrlBuilder url) => WithUrl(HttpMethod.Put, url);
+
         /// <summary>
-        /// 
+        /// <see cref="WithUrl"/> with the PATCH method.
         /// </summary>
-        /// <param name="uri"></param>
-        /// <param name="httpContent"></param>
-        /// <param name="dispose"></param>
-        /// <returns></returns>
-        public RequestBuilder WithUrlPost(UrlBuilder uri, HttpContent httpContent, bool dispose = true)
-        {
-            return WithUrl((Uri)uri, HttpMethod.Post).WithBody(httpContent, dispose);
-        }
+        public RequestBuilder Patch(UrlBuilder url) => WithUrl(_patch, url);
+        static readonly HttpMethod _patch = new HttpMethod("PATCH");
+
         /// <summary>
-        /// 
+        /// <see cref="WithUrl"/> with <see cref="HttpMethod.Delete"/>.
         /// </summary>
-        /// <param name="uri"></param>
-        /// <param name="obj"></param>
-        /// <returns></returns>
-        public RequestBuilder WithUrlPostJson(string uri, object obj)
-        {
-            return WithUrl(new Uri(uri, UriKind.RelativeOrAbsolute), HttpMethod.Post).WithJsonBody(obj);
-        }
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="uri"></param>
-        /// <param name="obj"></param>
-        /// <returns></returns>
-        public RequestBuilder WithUrlPostJson(Uri uri, object obj)
-        {
-            return WithUrl(uri, HttpMethod.Post).WithJsonBody(obj);
-        }
-        /// <summary>
-        /// 
-        /// </summary>
-        /// <param name="uri"></param>
-        /// <param name="obj"></param>
-        /// <returns></returns>
-        public RequestBuilder WithUrlPostJson(UrlBuilder uri, object obj)
-        {
-            return WithUrl((Uri)uri, HttpMethod.Post).WithJsonBody(obj);
-        }
+        public RequestBuilder Delete(UrlBuilder url) => WithUrl(HttpMethod.Delete, url);
 
         /// <summary>
         /// 

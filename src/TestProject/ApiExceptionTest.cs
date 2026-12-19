@@ -133,7 +133,7 @@ namespace TestProject
             using FakeApi api = new FakeApi(HttpStatusCode.BadGateway, body, "text/html");
 
             ApiException<ErrorBody> exception = await Assert.ThrowsExceptionAsync<ApiException<ErrorBody>>(
-                () => api.Build().WithUrlGet(_url).ExecuteJsonAsync<ErrorBody, ErrorBody>());
+                () => api.Build().Get(_url).ExecuteJsonAsync<ErrorBody, ErrorBody>());
 
             Assert.AreEqual(ApiErrorKind.HttpStatus, exception.Kind);
             Assert.AreEqual(HttpStatusCode.BadGateway, exception.StatusCode);
@@ -151,7 +151,7 @@ namespace TestProject
             using FakeApi api = new FakeApi(HttpStatusCode.TooManyRequests, body, "application/json");
 
             ApiException<ErrorBody> exception = await Assert.ThrowsExceptionAsync<ApiException<ErrorBody>>(
-                () => api.Build().WithUrlGet(_url).ExecuteJsonAsync<ErrorBody, ErrorBody>());
+                () => api.Build().Get(_url).ExecuteJsonAsync<ErrorBody, ErrorBody>());
 
             Assert.AreEqual("wait 34s", exception.Body?.Error);
             StringAssert.Contains(exception.Message, "429");
@@ -165,7 +165,7 @@ namespace TestProject
             using FakeApi api = new FakeApi(HttpStatusCode.OK, body, "text/plain");
 
             ApiException<ErrorBody> exception = await Assert.ThrowsExceptionAsync<ApiException<ErrorBody>>(
-                () => api.Build().WithUrlGet(_url).ExecuteJsonAsync<ErrorBody, ErrorBody>());
+                () => api.Build().Get(_url).ExecuteJsonAsync<ErrorBody, ErrorBody>());
 
             Assert.AreEqual(ApiErrorKind.DeserializeFailed, exception.Kind);
             Assert.AreEqual(HttpStatusCode.OK, exception.StatusCode);
@@ -182,7 +182,7 @@ namespace TestProject
             using FakeApi api = new FakeApi(HttpStatusCode.OK, _secretBody, "application/json");
 
             ApiException exception = await Assert.ThrowsExceptionAsync<ApiException<ErrorBody>>(
-                () => api.Build().WithUrlGet(_url).WithSensitiveSuccessBody().ExecuteJsonAsync<CountResult, ErrorBody>());
+                () => api.Build().Get(_url).WithSensitiveSuccessBody().ExecuteJsonAsync<CountResult, ErrorBody>());
 
             Assert.IsTrue(exception.IsBodySensitive);
             Assert.AreEqual(ApiErrorKind.DeserializeFailed, exception.Kind);
@@ -205,7 +205,7 @@ namespace TestProject
             using FakeApi api = new FakeApi(HttpStatusCode.BadRequest, _secretBody, "application/json");
 
             ApiException exception = await Assert.ThrowsExceptionAsync<ApiException<ErrorBody>>(
-                () => api.Build().WithUrlGet(_url).WithSensitiveSuccessBody().ExecuteJsonAsync<CountResult, ErrorBody>());
+                () => api.Build().Get(_url).WithSensitiveSuccessBody().ExecuteJsonAsync<CountResult, ErrorBody>());
 
             Assert.IsFalse(exception.IsBodySensitive);
             StringAssert.Contains(exception.Message, _secret);
@@ -219,7 +219,7 @@ namespace TestProject
             using FakeApi api = new FakeApi(HttpStatusCode.OK, _secretBody, "application/json");
 
             ApiException exception = await Assert.ThrowsExceptionAsync<ApiException<ErrorBody>>(
-                () => api.Build().WithUrlGet(_url).ExecuteJsonAsync<CountResult, ErrorBody>());
+                () => api.Build().Get(_url).ExecuteJsonAsync<CountResult, ErrorBody>());
 
             Assert.IsFalse(exception.IsBodySensitive);
             StringAssert.Contains(exception.Message, _secret);

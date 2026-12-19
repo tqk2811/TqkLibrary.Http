@@ -64,7 +64,7 @@ namespace TestProject
         {
             using StubApi api = new StubApi(_ => Response(HttpStatusCode.OK, "{\"Name\":\"Tiếng Việt\",\"Value\":7}", Encoding.Unicode));
 
-            Item item = await api.Build().WithUrlGet("http://localhost/x").ExecuteJsonAsync<Item>();
+            Item item = await api.Build().Get("http://localhost/x").ExecuteJsonAsync<Item>();
 
             Assert.AreEqual("Tiếng Việt", item.Name);
             Assert.AreEqual(7, item.Value);
@@ -77,7 +77,7 @@ namespace TestProject
             using StubApi api = new StubApi(_ => Response(HttpStatusCode.OK, body));
 
             ApiException exception = await Assert.ThrowsExceptionAsync<ApiException<string>>(
-                () => api.Build().WithUrlGet("http://localhost/x").ExecuteJsonAsync<Item>());
+                () => api.Build().Get("http://localhost/x").ExecuteJsonAsync<Item>());
 
             Assert.AreEqual(ApiErrorKind.DeserializeFailed, exception.Kind);
             Assert.AreEqual(body, exception.RawBody);
@@ -96,7 +96,7 @@ namespace TestProject
             });
 
             ApiException exception = await Assert.ThrowsExceptionAsync<ApiException<string>>(
-                () => api.Build().WithUrlGet("http://localhost/x").ExecuteJsonAsync<Item>());
+                () => api.Build().Get("http://localhost/x").ExecuteJsonAsync<Item>());
 
             Assert.AreEqual(ApiErrorKind.DeserializeFailed, exception.Kind);
             Assert.AreEqual(body, exception.RawBody);
@@ -114,7 +114,7 @@ namespace TestProject
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
             });
 
-            string result = await api.Build().WithUrlGet("http://localhost/x").ExecuteStringAsync();
+            string result = await api.Build().Get("http://localhost/x").ExecuteStringAsync();
 
             Assert.AreEqual(body, result);
         }
@@ -125,7 +125,7 @@ namespace TestProject
             const string body = "Tiếng Việt";
             using StubApi api = new StubApi(_ => Response(HttpStatusCode.OK, body, Encoding.Unicode, "text/plain"));
 
-            string result = await api.Build().WithUrlGet("http://localhost/x").ExecuteStringAsync();
+            string result = await api.Build().Get("http://localhost/x").ExecuteStringAsync();
 
             Assert.AreEqual(body, result);
         }
@@ -137,7 +137,7 @@ namespace TestProject
             using StubApi api = new StubApi(_ => Response(HttpStatusCode.InternalServerError, "ééé", mediaType: "text/plain"));
 
             ApiException exception = await Assert.ThrowsExceptionAsync<ApiException<string>>(
-                () => api.Build().WithUrlGet("http://localhost/x").WithMaxErrorBodyBytes(3).ExecuteStringAsync());
+                () => api.Build().Get("http://localhost/x").WithMaxErrorBodyBytes(3).ExecuteStringAsync());
 
             Assert.AreEqual("é", exception.RawBody);
             Assert.IsTrue(exception.IsRawBodyTruncated);
@@ -149,7 +149,7 @@ namespace TestProject
             using StubApi api = new StubApi(_ => Response(HttpStatusCode.BadRequest, "{\"Name\":\"bad\",\"Value\":1}"));
 
             ApiException<Item> exception = await Assert.ThrowsExceptionAsync<ApiException<Item>>(
-                () => api.Build().WithUrlGet("http://localhost/x").ExecuteJsonAsync<Item, Item>());
+                () => api.Build().Get("http://localhost/x").ExecuteJsonAsync<Item, Item>());
 
             Assert.IsFalse(exception.IsRawBodyTruncated);
             Assert.AreEqual("bad", exception.Body!.Name);
@@ -161,7 +161,7 @@ namespace TestProject
             using StubApi api = new StubApi(_ => Response(HttpStatusCode.InternalServerError, new string('a', 100_000), mediaType: "text/plain"));
 
             ApiException exception = await Assert.ThrowsExceptionAsync<ApiException<string>>(
-                () => api.Build().WithUrlGet("http://localhost/x").ExecuteStringAsync());
+                () => api.Build().Get("http://localhost/x").ExecuteStringAsync());
 
             Assert.AreEqual(64 * 1024, exception.RawBody!.Length);
             Assert.IsTrue(exception.IsRawBodyTruncated);
@@ -175,7 +175,7 @@ namespace TestProject
             api.MaxErrorBytes = 10;
 
             ApiException exception = await Assert.ThrowsExceptionAsync<ApiException<string>>(
-                () => api.Build().WithUrlGet("http://localhost/x").ExecuteStringAsync());
+                () => api.Build().Get("http://localhost/x").ExecuteStringAsync());
 
             Assert.AreEqual("0123456789", exception.RawBody);
             Assert.IsFalse(exception.IsRawBodyTruncated);
@@ -187,7 +187,7 @@ namespace TestProject
             using StubApi api = new StubApi(_ => Response(HttpStatusCode.InternalServerError, "0123456789", mediaType: "text/plain"));
 
             ApiException exception = await Assert.ThrowsExceptionAsync<ApiException<string>>(
-                () => api.Build().WithUrlGet("http://localhost/x").WithMaxErrorBodyBytes(4).ExecuteStringAsync());
+                () => api.Build().Get("http://localhost/x").WithMaxErrorBodyBytes(4).ExecuteStringAsync());
 
             Assert.AreEqual("0123", exception.RawBody);
             Assert.IsTrue(exception.IsRawBodyTruncated);
@@ -202,7 +202,7 @@ namespace TestProject
             api.Timeout = TimeSpan.FromSeconds(5);
 
             Task<string> call = api.Build()
-                .WithUrlGet("http://localhost/x")
+                .Get("http://localhost/x")
                 .WithCompletionOption(HttpCompletionOption.ResponseHeadersRead)
                 .ExecuteStringAsync();
 
@@ -224,9 +224,9 @@ namespace TestProject
                 _ => $"\"{id}\"",
             }));
 
-            Assert.AreEqual(42, await api.Build().WithUrlGet("http://localhost/int").ExecuteJsonAsync<int>());
-            Assert.IsTrue(await api.Build().WithUrlGet("http://localhost/bool").ExecuteJsonAsync<bool>());
-            Assert.AreEqual(id, await api.Build().WithUrlGet("http://localhost/guid").ExecuteJsonAsync<Guid>());
+            Assert.AreEqual(42, await api.Build().Get("http://localhost/int").ExecuteJsonAsync<int>());
+            Assert.IsTrue(await api.Build().Get("http://localhost/bool").ExecuteJsonAsync<bool>());
+            Assert.AreEqual(id, await api.Build().Get("http://localhost/guid").ExecuteJsonAsync<Guid>());
         }
 
         [TestMethod]
@@ -234,8 +234,8 @@ namespace TestProject
         {
             using StubApi api = new StubApi(_ => Response(HttpStatusCode.OK, "\"ok\""));
 
-            Assert.AreEqual("ok", await api.Build().WithUrlGet("http://localhost/x").ExecuteJsonAsync<string>());
-            Assert.AreEqual("\"ok\"", await api.Build().WithUrlGet("http://localhost/x").ExecuteStringAsync());
+            Assert.AreEqual("ok", await api.Build().Get("http://localhost/x").ExecuteJsonAsync<string>());
+            Assert.AreEqual("\"ok\"", await api.Build().Get("http://localhost/x").ExecuteStringAsync());
         }
 
         [TestMethod]
@@ -243,7 +243,7 @@ namespace TestProject
         {
             using StubApi api = new StubApi(_ => new HttpResponseMessage(HttpStatusCode.NoContent));
 
-            await api.Build().WithUrlGet("http://localhost/x").ExecuteAsync();
+            await api.Build().Get("http://localhost/x").ExecuteAsync();
         }
 
         [TestMethod]
@@ -252,9 +252,9 @@ namespace TestProject
             using StubApi api = new StubApi(_ => Response(HttpStatusCode.Conflict, "{\"Name\":\"taken\"}"));
 
             ApiException<string> text = await Assert.ThrowsExceptionAsync<ApiException<string>>(
-                () => api.Build().WithUrlGet("http://localhost/x").ExecuteAsync());
+                () => api.Build().Get("http://localhost/x").ExecuteAsync());
             ApiException<Item> typed = await Assert.ThrowsExceptionAsync<ApiException<Item>>(
-                () => api.Build().WithUrlGet("http://localhost/x").ExecuteAsync<Item>());
+                () => api.Build().Get("http://localhost/x").ExecuteAsync<Item>());
 
             Assert.AreEqual(HttpStatusCode.Conflict, text.StatusCode);
             Assert.AreEqual("taken", typed.Body!.Name);
@@ -265,8 +265,8 @@ namespace TestProject
         {
             using StubApi api = new StubApi(_ => Response(HttpStatusCode.InternalServerError, "oops", mediaType: "text/plain"));
 
-            await api.Build().WithUrlGet("http://localhost/x").WithCheckStatusCode(false).ExecuteAsync();
-            Assert.AreEqual("oops", await api.Build().WithUrlGet("http://localhost/x").WithCheckStatusCode(false).ExecuteStringAsync());
+            await api.Build().Get("http://localhost/x").WithCheckStatusCode(false).ExecuteAsync();
+            Assert.AreEqual("oops", await api.Build().Get("http://localhost/x").WithCheckStatusCode(false).ExecuteStringAsync());
         }
 
         [TestMethod]
@@ -274,7 +274,7 @@ namespace TestProject
         {
             using StubApi api = new StubApi(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[] { 1, 2, 3 }) });
 
-            CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, await api.Build().WithUrlGet("http://localhost/x").ExecuteBytesAsync());
+            CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, await api.Build().Get("http://localhost/x").ExecuteBytesAsync());
         }
 
         [TestMethod]
@@ -283,7 +283,7 @@ namespace TestProject
             TrackingContent content = new TrackingContent(new byte[] { 1, 2, 3 });
             using StubApi api = new StubApi(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
 
-            Stream stream = await api.Build().WithUrlGet("http://localhost/x").ExecuteStreamAsync();
+            Stream stream = await api.Build().Get("http://localhost/x").ExecuteStreamAsync();
             Assert.IsFalse(content.IsDisposed);
             using (MemoryStream copy = new MemoryStream())
             {
@@ -301,7 +301,7 @@ namespace TestProject
             using StubApi api = new StubApi(_ => Response(HttpStatusCode.NotFound, "missing", mediaType: "text/plain"));
 
             ApiException exception = await Assert.ThrowsExceptionAsync<ApiException<string>>(
-                () => api.Build().WithUrlGet("http://localhost/x").ExecuteStreamAsync());
+                () => api.Build().Get("http://localhost/x").ExecuteStreamAsync());
 
             Assert.AreEqual("missing", exception.RawBody);
         }
@@ -311,7 +311,7 @@ namespace TestProject
         {
             using StubApi api = new StubApi(_ => Response(HttpStatusCode.BadRequest, "bad", mediaType: "text/plain"));
 
-            using HttpResponseMessage response = await api.Build().WithUrlGet("http://localhost/x").SendAsync();
+            using HttpResponseMessage response = await api.Build().Get("http://localhost/x").SendAsync();
 
             Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
             Assert.AreEqual("bad", await response.Content.ReadAsStringAsync());

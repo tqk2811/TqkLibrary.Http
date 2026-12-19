@@ -15,7 +15,7 @@ namespace TestProject
             using StubApi api = new StubApi(handler);
             using StringContent content = new StringContent("body");
 
-            await api.Build().WithUrlPost("http://localhost/x", content, dispose: false).ExecuteStringAsync();
+            await api.Build().Post("http://localhost/x").WithBody(content, dispose: false).ExecuteStringAsync();
 
             Assert.AreEqual("body", await content.ReadAsStringAsync());
         }
@@ -27,7 +27,7 @@ namespace TestProject
             using StubApi api = new StubApi(handler);
 
             await api.Build()
-                .WithUrlPost("http://localhost/x", new StringContent("body"))
+                .Post("http://localhost/x").WithBody(new StringContent("body"))
                 .WithHeader("X-A", "1")
                 .WithHeader("X-A", "2")
                 .WithHeader("Content-Language", "vi")
@@ -43,7 +43,7 @@ namespace TestProject
             using StubApi api = new StubApi(handler);
 
             await api.Build()
-                .WithUrlPost("http://localhost/x", new StringContent("body", Encoding.UTF8, "text/plain"))
+                .Post("http://localhost/x").WithBody(new StringContent("body", Encoding.UTF8, "text/plain"))
                 .WithHeader("content-type", "application/json")
                 .ExecuteStringAsync();
 
@@ -160,7 +160,7 @@ namespace TestProject
             api.Timeout = TimeSpan.FromMilliseconds(200);
 
             Task<string> call = api.Build()
-                .WithUrlGet("http://localhost/x")
+                .Get("http://localhost/x")
                 .WithCompletionOption(HttpCompletionOption.ResponseHeadersRead)
                 .ExecuteStringAsync();
 
@@ -190,7 +190,7 @@ namespace TestProject
             api.Logger = logger;
 
             await api.Build()
-                .WithUrlPostJson("http://localhost/x", new { password = "secret-password" })
+                .Post("http://localhost/x").WithJsonBody(new { password = "secret-password" })
                 .ExecuteStringAsync();
 
             Assert.IsTrue(logger.Messages.Any(x => x.Contains("WithJsonBody")));
@@ -209,7 +209,7 @@ namespace TestProject
             using StringContent expected = new StringContent(Newtonsoft.Json.JsonConvert.SerializeObject(payload), encoding, "application/json");
 
             await api.Build()
-                .WithUrl("http://localhost/x", HttpMethod.Post)
+                .Post("http://localhost/x")
                 .WithJsonBody(payload, encoding)
                 .ExecuteStringAsync();
 
@@ -228,7 +228,7 @@ namespace TestProject
             api.Logger = logger;
 
             await api.Build()
-                .WithUrlGet("http://localhost/x")
+                .Get("http://localhost/x")
                 .WithHeader("Authorization", "Bearer secret-token")
                 .ExecuteStringAsync();
 
