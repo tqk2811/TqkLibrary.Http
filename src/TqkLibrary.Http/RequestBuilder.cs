@@ -223,6 +223,13 @@ sec-ch-ua-form-factors:
         public Task<HttpResponseMessage> SendAsync(CancellationToken cancellationToken = default)
             => SendCoreAsync(_completionOption, cancellationToken);
 
+        /// <summary>True when <paramref name="name"/> is a valid content header name (Content-Type, Content-Length...).</summary>
+        static bool IsContentHeaderName(string name)
+        {
+            using ByteArrayContent probe = new ByteArrayContent(Array.Empty<byte>());
+            return probe.Headers.TryAddWithoutValidation(name, string.Empty);
+        }
+
         async Task<HttpResponseMessage> SendCoreAsync(HttpCompletionOption completionOption, CancellationToken cancellationToken)
         {
             if (_method == null || _uri == null) throw new InvalidOperationException($"method or uri is null");
@@ -260,7 +267,10 @@ sec-ch-ua-form-factors:
                     if (httpRequestMessage.Headers.TryAddWithoutValidation(header.Key, header.Value))
                         continue;
 
-                    // Content-Type, Content-Length... belong to the content headers, not the request headers
+                    // Content-Type, Content-Length... belong to the content headers, not the request headers.
+                    // TryAddWithoutValidation also returns false for an invalid name (space, colon...): tell the two apart.
+                    if (!IsContentHeaderName(header.Key))
+                        throw new InvalidOperationException($"Cannot add header '{header.Key}' to the request: it is not a valid header name.");
                     if (httpRequestMessage.Content is null)
                         throw new InvalidOperationException($"Cannot add header '{header.Key}' to the request: it is a content header and the request has no body.");
                     replacedContentHeaders ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);

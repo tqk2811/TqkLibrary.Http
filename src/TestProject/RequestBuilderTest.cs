@@ -81,6 +81,19 @@ namespace TestProject
         }
 
         [TestMethod]
+        public async Task WithHeader_InvalidName_ThrowsInvalidNameNotContentHeader()
+        {
+            using StubHandler handler = new StubHandler(_ => Ok());
+            using StubApi api = new StubApi(handler);
+
+            InvalidOperationException exception = await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+                () => api.Build().Get("http://localhost/x").WithHeader("Bad Header", "v").ExecuteStringAsync());
+            StringAssert.Contains(exception.Message, "not a valid header name");
+            Assert.IsFalse(exception.Message.Contains("content header"), exception.Message);
+            Assert.AreEqual(0, handler.Requests.Count);
+        }
+
+        [TestMethod]
         public async Task WithHeader_ContentType_ReplacesInsteadOfAppending()
         {
             using StubHandler handler = new StubHandler(_ => Ok());
