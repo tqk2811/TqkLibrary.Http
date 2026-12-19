@@ -374,11 +374,6 @@ sec-ch-ua-form-factors:
             return this;
         }
 
-        // Buffer the whole body inside SendAsync by default so HttpClient.Timeout also covers the download.
-        // This used to be hardcoded to ResponseHeadersRead: SendAsync returned as soon as the headers arrived
-        // and no timeout protected the body read afterwards -> a half-open connection (a proxy or the network
-        // dying midway) made a tokenless ReadAsStringAsync() hang forever.
-        // Streaming (large downloads, partial reads) is opt-in through WithCompletionOption.
         Version? _version;
         /// <summary>
         /// HTTP version of this request, overriding <see cref="BaseApi.DefaultRequestVersion"/>.
@@ -424,6 +419,11 @@ sec-ch-ua-form-factors:
             return this;
         }
 
+        // Buffer the whole body inside SendAsync by default so HttpClient.Timeout also covers the download.
+        // This used to be hardcoded to ResponseHeadersRead: SendAsync returned as soon as the headers arrived
+        // and no timeout protected the body read afterwards -> a half-open connection (a proxy or the network
+        // dying midway) made a tokenless ReadAsStringAsync() hang forever.
+        // Streaming (large downloads, partial reads) is opt-in through WithCompletionOption.
         HttpCompletionOption _completionOption = HttpCompletionOption.ResponseContentRead;
         public RequestBuilder WithCompletionOption(HttpCompletionOption completionOption)
         {
